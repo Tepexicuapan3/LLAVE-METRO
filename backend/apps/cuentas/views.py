@@ -86,6 +86,19 @@ def _error(e: ErrorCuenta) -> Response:
 
 # ============================================================================================ sin sesión
 
+class AvisoPrivacidadView(APIView):
+    """GET /api/cuentas/aviso/ → {version, texto} (público: se lee antes de registrarse)."""
+
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    def get(self, request):
+        from pathlib import Path
+
+        texto = (Path(__file__).with_name("aviso_privacidad.md")).read_text(encoding="utf-8")
+        return Response({"version": settings.LLAVE["AVISO_VERSION"], "texto": texto})
+
+
 @method_decorator(ensure_csrf_cookie, name="dispatch")
 class CsrfView(APIView):
     """GET /api/cuentas/csrf/ → pone la cookie `csrftoken` que el portal devuelve en X-CSRFToken."""

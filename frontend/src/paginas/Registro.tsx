@@ -86,8 +86,9 @@ export function Registro() {
           <label className="mb-1 flex items-start gap-2 text-sm">
             <input type="checkbox" checked={d.acepto_aviso} onChange={poner('acepto_aviso')} className="mt-1" />
             <span>
-              Leí y acepto el aviso de privacidad. Mis datos se usan solo para tramitar mi certificado de firma
-              electrónica.
+              Leí y acepto el{' '}
+              <Link to="/aviso-privacidad" target="_blank" rel="noreferrer" className="underline">aviso de privacidad</Link>.
+              Mis datos se usan solo para tramitar mi certificado de firma electrónica.
             </span>
           </label>
           {campos.acepto_aviso?.map((e) => (

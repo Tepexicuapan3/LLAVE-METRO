@@ -40,6 +40,11 @@ export function Inicio() {
               Bandeja de expedientes →
             </Link>
           )}
+          {perfil.mfa && perfil.roles.includes('AUDITOR') && (
+            <Link to="/bitacora" className="mt-2 block text-sm underline">
+              Bitácora →
+            </Link>
+          )}
         </Tarjeta>
         <MiTramite />
         <CambiarContrasena />

@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import type { Rol } from './api/cuentas'
+import { AvisoPrivacidad } from './paginas/AvisoPrivacidad'
+import { Bitacora } from './paginas/Bitacora'
 import { Entrar } from './paginas/Entrar'
 import { Expedientes } from './paginas/Expedientes'
 import { Inicio } from './paginas/Inicio'
@@ -19,6 +21,9 @@ export function App() {
           <Route path="/personal" element={<ConSesion roles={['ADMIN']}><Personal /></ConSesion>} />
           <Route path="/expedientes"
             element={<ConSesion roles={['VERIFICADOR', 'APROBADOR', 'AUDITOR']}><Expedientes /></ConSesion>} />
+          <Route path="/bitacora" element={<ConSesion roles={['AUDITOR']}><Bitacora /></ConSesion>} />
+          {/* Público: se lee antes de registrarse */}
+          <Route path="/aviso-privacidad" element={<AvisoPrivacidad />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </BrowserRouter>
