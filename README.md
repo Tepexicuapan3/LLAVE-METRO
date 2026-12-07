@@ -31,6 +31,10 @@ Copy-Item backend\.env.example backend\.env      # y editarlo (sin POSTGRES_DB u
 cd backend; ..\venv\Scripts\python manage.py migrate
 # Primer administrador (pide la contraseña; el TOTP se configura al entrar por primera vez)
 ..\venv\Scripts\python manage.py crear_personal 90001 --nombre "Ana" --apellido-paterno "López" --roles ADMIN
+# AC de laboratorio (una vez). Pide la contraseña de la RAÍZ: guárdala aparte, el servidor no la conoce
+..\venv\Scripts\python manage.py crear_ac
+# Raíz para que SIFE confíe en LLAVE METRO (en SIFE: SIFE_RAICES_EXTERNAS=<ese archivo>)
+..\venv\Scripts\python manage.py exportar_raiz --a D:\secretos-dev\raices\llave-metro-raiz.cer
 cd ..
 cd frontend; pnpm install; cd ..
 ```

@@ -40,6 +40,7 @@ INSTALLED_APPS = [
     "apps.auditoria",
     "apps.cuentas",
     "apps.expedientes",
+    "apps.pki",
     "apps.salud",
 ]
 
@@ -152,6 +153,9 @@ LLAVE = {
     "URL_PUBLICA": os.getenv("LLAVE_URL_PUBLICA", "http://localhost:8500"),
     # Datos de la AC de laboratorio, FUERA del repositorio (fase 4).
     "AC_DATOS": os.getenv("LLAVE_AC_DATOS", str(BASE_DIR.parent.parent / "secretos-dev" / "llave-metro-ac")),
+    # Cifra las llaves de la emisora y del OCSP (las que usa el servidor). La de la RAÍZ tiene otra contraseña que
+    # el servidor nunca conoce: se pide en la terminal (crear_ac, renovar_crl_raiz).
+    "AC_CLAVE": os.getenv("LLAVE_AC_CLAVE", "") or ("dev-llave-metro-ac-sin-validez" if ENTORNO == "PRUEBAS" else ""),
     "TOTP_EMISOR": os.getenv("LLAVE_TOTP_EMISOR", "LLAVE METRO (pruebas)"),
     # Tiempo entre la contraseña correcta y el código TOTP del personal
     "PENDIENTE_TOTP_SEGUNDOS": 300,
@@ -163,3 +167,5 @@ LLAVE = {
 
 if ENTORNO != "PRUEBAS" and not LLAVE["LLAVES_CIFRADO"]:
     raise RuntimeError("LLAVE_LLAVES_CIFRADO es obligatoria fuera de PRUEBAS (los secretos TOTP irían en claro)")
+if ENTORNO != "PRUEBAS" and not LLAVE["AC_CLAVE"]:
+    raise RuntimeError("LLAVE_AC_CLAVE es obligatoria fuera de PRUEBAS")
