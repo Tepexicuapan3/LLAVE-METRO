@@ -1,11 +1,16 @@
 import { useState, type FormEvent } from 'react'
+import QRCode from 'qrcode'
 import { Link, useNavigate } from 'react-router-dom'
 import { ErrorApi } from '../api/cliente'
 import { cuentas, type RespuestaLogin } from '../api/cuentas'
 import { Aviso, Boton, Campo, Marco, Tarjeta } from '../componentes/ui'
 import { useSesion } from '../sesion'
 
-type Paso = { tipo: 'contrasena' } | { tipo: 'cambio' } | { tipo: 'alta'; secreto: string; uri: string } | { tipo: 'codigo' }
+type Paso =
+  | { tipo: 'contrasena' }
+  | { tipo: 'cambio' }
+  | { tipo: 'alta'; secreto: string; uri: string; qr: string }
+  | { tipo: 'codigo' }
 
 export function Entrar() {
   const { entrar } = useSesion()
@@ -44,7 +49,8 @@ export function Entrar() {
       setPaso({ tipo: 'cambio' })
     } else if (r.requiere_alta_totp) {
       const alta = await cuentas.altaTotp()
-      setPaso({ tipo: 'alta', ...alta })
+      // El QR se dibuja aquí, en el navegador: el secreto no sale a ningún servicio externo
+      setPaso({ tipo: 'alta', ...alta, qr: await QRCode.toDataURL(alta.uri, { margin: 1, width: 360 }) })
     } else {
       setPaso({ tipo: 'codigo' })
     }
@@ -116,11 +122,11 @@ export function Entrar() {
         {paso.tipo === 'alta' && (
           <form onSubmit={enviarCodigo}>
             <Aviso tipo="info">
-              Como personal de LLAVE METRO necesitas un segundo factor. Agrega esta cuenta en tu app autenticadora
-              (Microsoft Authenticator, Google Authenticator, FreeOTP) con la clave de abajo y escribe el código de 6
-              dígitos que te muestre.
+              Como personal de LLAVE METRO necesitas un segundo factor. Escanea el código con tu app autenticadora
+              (Microsoft Authenticator, Google Authenticator, FreeOTP) y escribe el código de 6 dígitos que te muestre.
             </Aviso>
-            <p className="mb-1 text-xs font-medium uppercase text-slate-500">Clave</p>
+            <img src={paso.qr} alt="Código QR para la app autenticadora" className="mx-auto mb-3 w-48 rounded border" />
+            <p className="mb-1 text-xs font-medium uppercase text-slate-500">¿No puedes escanear? Escribe esta clave</p>
             <p className="mb-2 select-all break-all rounded bg-slate-100 p-2 font-mono text-sm">
               {paso.secreto.match(/.{1,4}/g)?.join(' ')}
             </p>

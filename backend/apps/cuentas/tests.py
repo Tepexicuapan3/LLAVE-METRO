@@ -335,6 +335,32 @@ class RecuperarAccesoTests(Base):
         self.assertEqual(otro.post("/api/cuentas/personal/10002/restablecer-contrasena/").status_code, 403)
 
 
+class DatosDemoTests(Base):
+    def test_datos_demo_y_codigo_totp(self):
+        call_command("datos_demo", stdout=io.StringIO())
+        call_command("datos_demo", stdout=io.StringIO())  # repetirlo no duplica
+        self.assertEqual(Usuario.objects.filter(username__in=["90001", "90002", "90003", "90005"]).count(), 4)
+        salida = io.StringIO()
+        call_command("codigo_totp", "90002", stdout=salida)
+        codigo_cmd = salida.getvalue().strip()
+        self.assertTrue(codigo_cmd.isdigit() and len(codigo_cmd) == 6)
+        # con ese código se entra de verdad
+        r = self.login("90002", "Pruebas-LLAVE-2026")
+        self.assertTrue(r.json()["requiere_totp"])
+        r = self.client.post("/api/cuentas/totp/verificar/", {"codigo": codigo_cmd}, content_type="application/json")
+        self.assertEqual(r.status_code, 200, r.content)
+
+    def test_fuera_de_pruebas_no_existen(self):
+        from django.conf import settings
+        from django.core.management.base import CommandError
+        from django.test import override_settings
+
+        with override_settings(LLAVE={**settings.LLAVE, "ENTORNO": "PRODUCCION"}):
+            for comando in (("datos_demo",), ("codigo_totp", "90002")):
+                with self.subTest(comando[0]), self.assertRaises(CommandError):
+                    call_command(*comando, stdout=io.StringIO())
+
+
 class ComandoYBitacoraTests(Base):
     def test_crear_personal(self):
         call_command("crear_personal", "90009", "--nombre", "Ana", "--roles", "admin", "--contrasena", CONTRASENA,
