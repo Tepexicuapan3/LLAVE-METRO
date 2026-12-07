@@ -138,14 +138,24 @@ Cada fase se entrega funcionando, con pruebas y validada por el usuario antes de
 | **2 · Cuentas** ✅ | Registro del titular (con aviso de privacidad), login con sesión + CSRF, roles, TOTP para el personal, bloqueo tras fallos, cambio de contraseña, roles desde el panel, `crear_personal`, bitácora encadenada (adelantada de la fase 3) | Registro, login, rol sin permiso → 403 |
 | **3 · Expediente** ✅ | Máquina de estados como tabla (`expedientes/servicio.py: REGLAS`), eventos de solo inserción, un expediente abierto por titular, datos congelados fuera de REGISTRADO/PENDIENTE_DE_CORRECCION, validación presencial (tipo de identificación + vigente + foto + datos, sin guardar el número), suplantación que libera número y CURP, bandeja del personal y "Mi trámite" | Transición prohibida → error; quien valida no aprueba; nadie resuelve el propio |
 | **4 · AC de laboratorio** ✅ | Raíz RSA 4096 **fuera de línea** (su contraseña la pide la terminal; el servidor nunca la carga) + emisora RSA 3072 + respondedor OCSP. `/pki/{raiz,emisora}.{cer,pem}`, `/pki/crl/{raiz,emisora}.crl`, `/pki/ocsp` (POST y GET). Registro de emitidos en la base (`pki.Certificado`), una llave = un certificado. Comandos: `crear_ac`, `renovar_crl_raiz`, `exportar_raiz`, `revocar_certificado`, `emitir_laboratorio` (solo PRUEBAS) | **Probado con la lógica de SIFE** (pyhanko-certvalidator, hard-fail, OCSP por red): válido → revocado → SIFE lo rechaza |
-| 5 · Llave en el navegador | `generarLlave.ts` (WebCrypto + `@peculiar/x509`), descarga `.key`, envía CSR, revisión de la CSR en el servidor | **OpenSSL y `cryptography` abren el `.key`**; contraseña mala falla |
-| 6 · Verificación y emisión | Bandejas del verificador y del aprobador, emisión, descarga de `.cer` + `emisora.cer` + `LEEME.txt` (sin contraseña) | Dos personas distintas; el mismo no puede hacer ambas |
+| **5 · Llave en el navegador y emisión** ✅ | `lib/llave.ts`: WebCrypto genera RSA 2048, la cifra (PBES2 · PBKDF2-SHA256 · 600 000 · AES-256-CBC) y `@peculiar/x509` arma la CSR; antes de entregarla **reabre el `.key` y comprueba la pareja**. Orden: generar → descargar `.key` → mandar CSR (reautenticación con la contraseña de la cuenta) → emitir → `.cer` + `ac-emisora.cer` + `LEEME.txt` (sin contraseña). Vector fijo del navegador en `expedientes/tests_emision.py` | **OpenSSL, `cryptography` y el lector de SIFE abren el `.key`**; contraseña mala falla en los tres; la AC acepta la CSR |
+| ~~6 · Verificación y emisión~~ | Absorbida: las bandejas llegaron en la fase 3 y la emisión en la 5 | — |
 | 7 · **Prueba con SIFE** | Guion completo: emitir en LLAVE METRO → importar en SIFE → firmar → `/validar` VÁLIDO B-LT → revocar en LLAVE METRO → SIFE rechaza la siguiente firma | El objetivo de todo el proyecto |
 | 8 · Revocación y renovación | Revocar (titular u oficial, con motivo), renovar con llave **nueva** | Revocado → OCSP "revoked" y SIFE no firma |
 | 9 · Huella opcional | Conector al Biométrico STC (1:1), apagado por defecto | Con el simulador de SIFE (`biometrico_simulado.py`) |
 | 10 · API de integración | `GET /api/v1/integracion/certificados/{serie}/{verificar,estado,cadena}` con HMAC | Nunca expone llaves (no las tiene) |
 | 11 · Panel | Indicadores, búsqueda, historial | |
 | 12 · Producción | Rocky Linux 9 + Podman + Nginx + TLS, SELinux enforcing, respaldos, AC emisora en HSM | |
+
+### Riesgo aceptado en la fase 5: la CSR llega DESPUÉS de la aprobación
+
+La identidad se valida en persona, pero la CSR la manda después la sesión del titular. Si alguien le roba la cuenta
+entre la aprobación y la emisión, podría mandar SU CSR y obtener un certificado a nombre del titular.
+
+Mitigación actual: la CSR exige volver a escribir la contraseña de la cuenta (con bloqueo tras 5 fallos), y el
+titular lo nota porque su trámite pasa a CERTIFICADO_EMITIDO sin que él haya generado nada. Si en producción no
+alcanza, hay dos opciones: **TOTP también para titulares**, o **CSR antes de la cita** (estilo SAT: el verificador
+coteja en persona la huella de la CSR).
 
 ## 8. Lo que se quitó del prompt original y por qué
 

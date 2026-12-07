@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { ErrorApi } from '../api/cliente'
 import { EXPLICACION, expedientes, type CambiosDatos, type DatosTitular, type MiExpediente } from '../api/expedientes'
 import { Insignia, LineaDeTiempo } from './Expediente'
+import { GenerarFirma } from './GenerarFirma'
+import { MisCertificados } from './MisCertificados'
 import { Aviso, Boton, Campo, Tarjeta } from './ui'
 
 export function MiTramite() {
@@ -70,6 +72,13 @@ export function MiTramite() {
               }}
             />
           )}
+          {exp.estado === 'APROBADO' && (
+            <div className="mb-4 rounded-md border border-green-200 p-3">
+              <h3 className="mb-2 font-medium">Generar mi firma</h3>
+              <GenerarFirma numero={exp.titular.numero_empleado} alEmitir={cargar} />
+            </div>
+          )}
+          {(exp.estado === 'CERTIFICADO_EMITIDO' || exp.estado === 'CERTIFICADO_REVOCADO') && <MisCertificados />}
           {exp.acciones.includes('enviar') && !editando && (
             <Boton disabled={ocupado} onClick={() => void hacer(expedientes.enviar)}>
               {exp.estado === 'PENDIENTE_DE_CORRECCION' ? 'Volver a enviar' : 'Enviar a revisión'}

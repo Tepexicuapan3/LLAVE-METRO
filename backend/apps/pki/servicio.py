@@ -12,7 +12,7 @@ from django.utils import timezone
 
 from apps.auditoria.servicio import registrar
 
-from .autoridad import MOTIVOS, Autoridad, ErrorPki, Sujeto
+from .autoridad import MOTIVOS, Autoridad, ErrorPki, Sujeto  # noqa: F401  (ErrorPki se reexporta)
 from .models import Certificado
 
 _candado = threading.Lock()
@@ -58,7 +58,8 @@ def _huella_llave(publica) -> str:
 # ============================================================================================ emisión
 
 @transaction.atomic
-def emitir(csr_pem: str, titular, *, actor: str = "sistema", dias: int | None = None, request=None) -> Certificado:
+def emitir(csr_pem: str, titular, *, actor: str = "sistema", dias: int | None = None, expediente=None,
+           request=None) -> Certificado:
     """Emite con la identidad del titular registrado. La llave pública de la CSR no puede estar en otro certificado
     vigente: una llave = un certificado (si se pierde la USB se revoca y se genera una llave NUEVA)."""
     autoridad = ac()
@@ -73,7 +74,8 @@ def emitir(csr_pem: str, titular, *, actor: str = "sistema", dias: int | None = 
     cert = autoridad.emitir(csr_pem, sujeto, **({"dias": dias} if dias else {}))
     der = cert.public_bytes(serialization.Encoding.DER)
     registro = Certificado.objects.create(
-        serie=format(cert.serial_number, "x"), titular=titular, numero_empleado=titular.username,
+        serie=format(cert.serial_number, "x"), titular=titular, expediente=expediente,
+        numero_empleado=titular.username,
         sujeto=cert.subject.rfc4514_string(), huella_sha256=_sha256(der), huella_llave=huella_llave, der=der,
         vigente_desde=cert.not_valid_before_utc, vigente_hasta=cert.not_valid_after_utc)
     registrar("certificado.emitido", actor=actor, objeto=registro, request=request,

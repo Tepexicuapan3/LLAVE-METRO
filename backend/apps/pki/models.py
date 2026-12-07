@@ -15,6 +15,9 @@ class Certificado(models.Model):
     serie = models.CharField(max_length=40, unique=True)  # hexadecimal, en minúsculas
     titular = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT,
                                 related_name="certificados")
+    # Expediente APROBADO que autorizó la emisión (vacío solo en los emitidos por `emitir_laboratorio`)
+    expediente = models.OneToOneField("expedientes.Expediente", null=True, blank=True, on_delete=models.PROTECT,
+                                      related_name="certificado")
     numero_empleado = models.CharField(max_length=20, db_index=True)
     sujeto = models.CharField(max_length=500)
     huella_sha256 = models.CharField(max_length=64, unique=True)  # del certificado (DER)
