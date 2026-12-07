@@ -28,9 +28,15 @@ cd D:\LLAVE_METRO
 python -m venv venv
 .\venv\Scripts\python -m pip install -r requirements.txt
 Copy-Item backend\.env.example backend\.env      # y editarlo (sin POSTGRES_DB usa SQLite)
-cd backend; ..\venv\Scripts\python manage.py migrate; cd ..
+cd backend; ..\venv\Scripts\python manage.py migrate
+# Primer administrador (pide la contraseña; el TOTP se configura al entrar por primera vez)
+..\venv\Scripts\python manage.py crear_personal 90001 --nombre "Ana" --apellido-paterno "López" --roles ADMIN
+cd ..
 cd frontend; pnpm install; cd ..
 ```
+
+Los titulares se registran solos en http://localhost:5175/registro. Los roles del personal (VERIFICADOR, APROBADOR,
+AUDITOR) los asigna el ADMIN en **Personal y roles**.
 
 Cada vez (dos terminales):
 

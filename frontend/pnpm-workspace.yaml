@@ -1,0 +1,5 @@
+# Paquetes a los que pnpm deja correr su script de instalación (por defecto los bloquea a todos).
+# Solo los que traen un binario nativo: el empaquetador de Vite y el motor de Tailwind.
+allowBuilds:
+  '@tailwindcss/oxide': true
+  esbuild: true

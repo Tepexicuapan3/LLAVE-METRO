@@ -113,6 +113,21 @@ personas), y nadie resuelve su propio expediente.
 
 Personal (todo menos TITULAR): contraseña + TOTP obligatorio.
 
+Cómo quedó implementado (fase 2):
+
+- **Usuario = número de empleado** (`username`), el mismo identificador que usa SIFE.
+- La sesión del personal guarda `mfa` solo después del TOTP, y `TieneRol` lo exige para cualquier rol de personal: a
+  un titular con sesión abierta al que le dan un rol, no le sirve hasta volver a entrar con su código.
+- ADMIN no puede tener VERIFICADOR ni APROBADOR, y nadie cambia sus propios roles.
+- Bloqueo de 15 minutos tras 5 fallos (contraseña o TOTP). El mismo mensaje si la cuenta no existe o la contraseña está
+  mal. Un código TOTP aceptado no vuelve a servir.
+- El login, el registro y el TOTP exigen CSRF aunque no haya sesión (contra el "login CSRF").
+- **Pendientes conocidos:** recuperar la contraseña olvidada requiere SMTP (por ahora la restablece el ADMIN, cuando
+  exista esa pantalla) y el TOTP del personal se da de alta en el primer ingreso solo con la contraseña. En
+  producción conviene que el ADMIN entregue el alta en persona.
+- **Riesgo aceptado:** alguien puede registrarse con el número de empleado de otra persona. No obtiene nada, porque el
+  verificador revisa la INE en persona; la persona real lo reporta y el expediente se rechaza (fase 3).
+
 ## 7. Fases
 
 Cada fase se entrega funcionando, con pruebas y validada por el usuario antes de pasar a la siguiente.
@@ -120,7 +135,7 @@ Cada fase se entrega funcionando, con pruebas y validada por el usuario antes de
 | Fase | Qué | Probás |
 |---|---|---|
 | **1 · Base** ✅ | Repo, Django + DRF, React + TS + Vite + Tailwind, `Usuario` con UUID (desde el día 1: cambiarlo después obliga a rehacer la base), `/api/salud/`, `.env.example` | `manage.py check`, `manage.py test`, abrir :5175 y ver "Backend OK" |
-| 2 · Cuentas | Registro del titular, login con sesión + CSRF, roles, TOTP para el personal, bloqueo tras fallos | Registro, login, rol sin permiso → 403 |
+| **2 · Cuentas** ✅ | Registro del titular (con aviso de privacidad), login con sesión + CSRF, roles, TOTP para el personal, bloqueo tras fallos, cambio de contraseña, roles desde el panel, `crear_personal`, bitácora encadenada (adelantada de la fase 3) | Registro, login, rol sin permiso → 403 |
 | 3 · Expediente y bitácora | Máquina de estados con transiciones permitidas, eventos, bitácora encadenada | Transición prohibida → error; bitácora alterada → se detecta |
 | 4 · AC de laboratorio | Raíz fuera de línea + emisora, `/pki/raiz.cer`, `/pki/ocsp`, `/pki/crl` (portar `ac_externa.py`) | OpenSSL verifica cadena, OCSP y CRL |
 | 5 · Llave en el navegador | `generarLlave.ts` (WebCrypto + `@peculiar/x509`), descarga `.key`, envía CSR, revisión de la CSR en el servidor | **OpenSSL y `cryptography` abren el `.key`**; contraseña mala falla |

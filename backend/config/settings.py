@@ -37,6 +37,7 @@ INSTALLED_APPS = [
     "rest_framework",
     "drf_spectacular",
     "corsheaders",
+    "apps.auditoria",
     "apps.cuentas",
     "apps.salud",
 ]
@@ -102,6 +103,7 @@ SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SAMESITE = "Lax"
 SESSION_COOKIE_AGE = int(os.getenv("LLAVE_SESION_MINUTOS", "30")) * 60
 SESSION_EXPIRE_AT_BROWSER_CLOSE = True
+SESSION_SAVE_EVERY_REQUEST = True  # vence por inactividad, no a media operación
 
 if not DEBUG:
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
@@ -109,16 +111,28 @@ if not DEBUG:
     CSRF_COOKIE_SECURE = True
     SECURE_HSTS_SECONDS = int(os.getenv("DJANGO_HSTS_SEGUNDOS", "31536000"))
 
+# Proxies de confianza delante del backend (Nginx). Con 0 se ignora X-Forwarded-For, que cualquiera puede inventar
+PROXIES = int(os.getenv("LLAVE_PROXIES", "0"))
+
 REST_FRAMEWORK = {
-    "NUM_PROXIES": int(os.getenv("LLAVE_PROXIES", "0")),
+    "NUM_PROXIES": PROXIES,
     # El portal usa la sesión de Django (cookie HttpOnly + CSRF), sin tokens en el navegador.
     "DEFAULT_AUTHENTICATION_CLASSES": ["rest_framework.authentication.SessionAuthentication"],
-    # Cerrado por defecto: cada vista declara quién puede entrar.
-    "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
+    # Cerrado por defecto: cada vista declara sus roles (apps/cuentas/permisos.py)
+    "DEFAULT_PERMISSION_CLASSES": ["apps.cuentas.permisos.TieneRol"],
     "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
     "PAGE_SIZE": 50,
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+    # Por proceso. Con varios procesos en producción: caché compartida (LLAVE_CACHE=bd)
+    "DEFAULT_THROTTLE_RATES": {
+        "login": os.getenv("LLAVE_LIMITE_LOGIN", "10/min"),
+        "totp": os.getenv("LLAVE_LIMITE_TOTP", "10/min"),
+        "registro": os.getenv("LLAVE_LIMITE_REGISTRO", "5/min"),
+    },
 }
+
+if os.getenv("LLAVE_CACHE") == "bd":
+    CACHES = {"default": {"BACKEND": "django.core.cache.backends.db.DatabaseCache", "LOCATION": "llave_cache"}}
 
 SPECTACULAR_SETTINGS = {
     "TITLE": "LLAVE METRO · API",
@@ -137,4 +151,14 @@ LLAVE = {
     "URL_PUBLICA": os.getenv("LLAVE_URL_PUBLICA", "http://localhost:8500"),
     # Datos de la AC de laboratorio, FUERA del repositorio (fase 4).
     "AC_DATOS": os.getenv("LLAVE_AC_DATOS", str(BASE_DIR.parent.parent / "secretos-dev" / "llave-metro-ac")),
+    "TOTP_EMISOR": os.getenv("LLAVE_TOTP_EMISOR", "LLAVE METRO (pruebas)"),
+    # Tiempo entre la contraseña correcta y el código TOTP del personal
+    "PENDIENTE_TOTP_SEGUNDOS": 300,
+    # Versión del aviso de privacidad que se acepta al registrarse (cambiarla obliga a aceptar la nueva, fase 3)
+    "AVISO_VERSION": os.getenv("LLAVE_AVISO_VERSION", "2026.1-PRUEBAS"),
+    # Cifrado en reposo (config/cifrado.py): la PRIMERA cifra y todas descifran. Obligatorio fuera de PRUEBAS.
+    "LLAVES_CIFRADO": lista_env("LLAVE_LLAVES_CIFRADO", ""),
 }
+
+if ENTORNO != "PRUEBAS" and not LLAVE["LLAVES_CIFRADO"]:
+    raise RuntimeError("LLAVE_LLAVES_CIFRADO es obligatoria fuera de PRUEBAS (los secretos TOTP irían en claro)")

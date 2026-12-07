@@ -1,0 +1,267 @@
+import io
+import time
+
+import pyotp
+from django.contrib.auth.models import Group
+from django.core.cache import cache
+from django.core.management import call_command
+from django.test import Client, TestCase
+
+from apps.auditoria.models import Registro
+from apps.auditoria.servicio import verificar
+from apps.cuentas.models import Consentimiento, Usuario
+from apps.cuentas.roles import ADMIN, APROBADOR, AUDITOR, TITULAR, VERIFICADOR
+
+CONTRASENA = "Tramite-Seguro-2026"
+
+
+def datos_registro(**cambios):
+    datos = {"numero_empleado": "10002", "curp": "MEOR800101MDFNRS09", "nombre": "Rosa",
+             "apellido_paterno": "Méndez", "apellido_materno": "Ortiz", "correo": "rosa@pruebas.local",
+             "telefono": "5512345678", "contrasena": CONTRASENA, "acepto_aviso": True}
+    datos.update(cambios)
+    return datos
+
+
+def crear(numero, *roles, totp=False):
+    u = Usuario.objects.create_user(numero, password=CONTRASENA, first_name=f"Persona {numero}")
+    u.groups.set(Group.objects.filter(name__in=roles))
+    if totp:
+        u.totp_secreto = pyotp.random_base32()
+        u.totp_confirmado = True
+        u.save()
+    return u
+
+
+def codigo(u, desfase=0):
+    return pyotp.TOTP(u.totp_secreto).at(time.time() + desfase)
+
+
+class Base(TestCase):
+    def setUp(self):
+        cache.clear()  # los límites por minuto viven en la caché y se arrastran entre pruebas
+
+    def login(self, numero, contrasena=CONTRASENA, cliente=None):
+        return (cliente or self.client).post("/api/cuentas/login/", {"numero_empleado": numero,
+                                                                     "contrasena": contrasena},
+                                             content_type="application/json")
+
+    def entrar_personal(self, u, cliente=None):
+        cliente = cliente or self.client
+        r = self.login(u.username, cliente=cliente)
+        self.assertTrue(r.json()["requiere_totp"])
+        r = cliente.post("/api/cuentas/totp/verificar/", {"codigo": codigo(u)}, content_type="application/json")
+        self.assertEqual(r.status_code, 200, r.content)
+        return r
+
+
+class RegistroTests(Base):
+    def test_registro_crea_titular_con_sesion_y_consentimiento(self):
+        r = self.client.post("/api/cuentas/registro/", datos_registro(), content_type="application/json")
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertEqual(r.json()["perfil"]["roles"], [TITULAR])
+        self.assertEqual(r.json()["perfil"]["nombre_completo"], "Rosa Méndez Ortiz")
+        u = Usuario.objects.get(username="10002")
+        self.assertEqual(u.curp, "MEOR800101MDFNRS09")
+        self.assertTrue(Consentimiento.objects.filter(usuario=u, documento="AVISO_PRIVACIDAD").exists())
+        self.assertEqual(self.client.get("/api/cuentas/yo/").json()["numero_empleado"], "10002")
+
+    def test_curp_en_minusculas_se_normaliza(self):
+        r = self.client.post("/api/cuentas/registro/", datos_registro(curp="meor800101mdfnrs09"),
+                             content_type="application/json")
+        self.assertEqual(r.status_code, 201, r.content)
+
+    def test_rechazos_de_validacion(self):
+        casos = {"curp": datos_registro(curp="NOESUNACURP"),
+                 "acepto_aviso": datos_registro(acepto_aviso=False),
+                 "contrasena": datos_registro(contrasena="12345678"),
+                 "numero_empleado": datos_registro(numero_empleado="10 002"),
+                 "telefono": datos_registro(telefono="12ab")}
+        for campo, datos in casos.items():
+            with self.subTest(campo):
+                r = self.client.post("/api/cuentas/registro/", datos, content_type="application/json")
+                self.assertEqual(r.status_code, 400)
+                self.assertIn(campo, r.json())
+        self.assertFalse(Usuario.objects.exists())
+
+    def test_duplicados_dicen_que_hacer(self):
+        self.client.post("/api/cuentas/registro/", datos_registro(), content_type="application/json")
+        otro = Client()
+        r = otro.post("/api/cuentas/registro/", datos_registro(curp="MEOR800101MDFNRS08"),
+                      content_type="application/json")
+        self.assertEqual(r.status_code, 409)
+        self.assertIn("verificador", r.json()["detail"])
+        r = otro.post("/api/cuentas/registro/", datos_registro(numero_empleado="10003"),
+                      content_type="application/json")
+        self.assertEqual(r.status_code, 409)
+
+    def test_la_contrasena_nunca_va_a_la_bitacora(self):
+        self.client.post("/api/cuentas/registro/", datos_registro(), content_type="application/json")
+        self.login("10002", "otra-equivocada")
+        for reg in Registro.objects.all():
+            self.assertNotIn(CONTRASENA, str(reg.contenido()))
+            self.assertNotIn("otra-equivocada", str(reg.contenido()))
+
+
+class AccesoTitularTests(Base):
+    def test_login_logout(self):
+        crear("10002", TITULAR)
+        r = self.login("10002")
+        self.assertEqual(r.status_code, 200)
+        self.assertFalse(r.json()["perfil"]["mfa"])
+        self.assertEqual(self.client.post("/api/cuentas/logout/").status_code, 204)
+        self.assertEqual(self.client.get("/api/cuentas/yo/").status_code, 403)
+
+    def test_mismo_mensaje_si_no_existe_o_contrasena_mala(self):
+        crear("10002", TITULAR)
+        a, b = self.login("10002", "mala-mala-mala"), self.login("99999")
+        self.assertEqual(a.status_code, 401)
+        self.assertEqual(a.json(), b.json())
+
+    def test_bloqueo_tras_5_fallos_aun_con_la_contrasena_correcta(self):
+        crear("10002", TITULAR)
+        for _ in range(5):
+            self.login("10002", "mala-mala-mala")
+        self.assertEqual(self.login("10002").status_code, 401)
+        self.assertTrue(Registro.objects.filter(accion="acceso.bloqueado").exists())
+
+    def test_sesion_rota_al_iniciar(self):
+        crear("10002", TITULAR)
+        self.client.get("/api/cuentas/csrf/")
+        antes = self.client.cookies.get("sessionid")
+        self.login("10002")
+        self.assertNotEqual(antes and antes.value, self.client.cookies["sessionid"].value)
+
+    def test_login_exige_csrf(self):
+        crear("10002", TITULAR)
+        estricto = Client(enforce_csrf_checks=True)
+        self.assertEqual(self.login("10002", cliente=estricto).status_code, 403)
+        estricto.get("/api/cuentas/csrf/")
+        token = estricto.cookies["csrftoken"].value
+        r = estricto.post("/api/cuentas/login/", {"numero_empleado": "10002", "contrasena": CONTRASENA},
+                          content_type="application/json", HTTP_X_CSRFTOKEN=token)
+        self.assertEqual(r.status_code, 200)
+
+    def test_cambiar_contrasena(self):
+        crear("10002", TITULAR)
+        self.login("10002")
+        r = self.client.post("/api/cuentas/contrasena/", {"actual": "mala-mala-mala", "nueva": "Otra-Segura-2027"},
+                             content_type="application/json")
+        self.assertEqual(r.status_code, 400)
+        r = self.client.post("/api/cuentas/contrasena/", {"actual": CONTRASENA, "nueva": "Otra-Segura-2027"},
+                             content_type="application/json")
+        self.assertEqual(r.status_code, 204)
+        self.assertEqual(self.client.get("/api/cuentas/yo/").status_code, 200)  # la sesión sigue
+        self.client.post("/api/cuentas/logout/")
+        self.assertEqual(self.login("10002", "Otra-Segura-2027").status_code, 200)
+
+
+class AccesoPersonalTests(Base):
+    def test_sin_totp_no_hay_sesion(self):
+        crear("90001", ADMIN, totp=True)
+        r = self.login("90001")
+        self.assertEqual(r.json(), {"requiere_totp": True, "requiere_alta_totp": False})
+        self.assertEqual(self.client.get("/api/cuentas/yo/").status_code, 403)
+
+    def test_alta_de_totp_en_el_primer_ingreso(self):
+        crear("90001", VERIFICADOR)
+        self.assertTrue(self.login("90001").json()["requiere_alta_totp"])
+        r = self.client.post("/api/cuentas/totp/alta/")
+        self.assertEqual(r.status_code, 200)
+        self.assertTrue(r.json()["uri"].startswith("otpauth://totp/"))
+        u = Usuario.objects.get(username="90001")
+        r = self.client.post("/api/cuentas/totp/verificar/", {"codigo": codigo(u)}, content_type="application/json")
+        self.assertEqual(r.status_code, 200)
+        self.assertTrue(r.json()["perfil"]["mfa"])
+        u.refresh_from_db()
+        self.assertTrue(u.totp_confirmado)
+        # ya confirmado: no se puede volver a dar de alta (robaría el factor)
+        self.client.post("/api/cuentas/logout/")
+        self.login("90001")
+        self.assertEqual(self.client.post("/api/cuentas/totp/alta/").status_code, 409)
+
+    def test_codigo_reusado_se_rechaza(self):
+        u = crear("90001", ADMIN, totp=True)
+        c = codigo(u)
+        self.login("90001")
+        self.assertEqual(self.client.post("/api/cuentas/totp/verificar/", {"codigo": c},
+                                          content_type="application/json").status_code, 200)
+        otro = Client()
+        self.login("90001", cliente=otro)
+        self.assertEqual(otro.post("/api/cuentas/totp/verificar/", {"codigo": c},
+                                   content_type="application/json").status_code, 401)
+
+    def test_verificar_sin_pasar_por_la_contrasena(self):
+        u = crear("90001", ADMIN, totp=True)
+        r = self.client.post("/api/cuentas/totp/verificar/", {"codigo": codigo(u)}, content_type="application/json")
+        self.assertEqual(r.status_code, 401)
+
+    def test_codigos_malos_bloquean(self):
+        u = crear("90001", ADMIN, totp=True)
+        self.login("90001")
+        for _ in range(5):
+            self.client.post("/api/cuentas/totp/verificar/", {"codigo": "000000"}, content_type="application/json")
+        r = self.client.post("/api/cuentas/totp/verificar/", {"codigo": codigo(u)}, content_type="application/json")
+        self.assertEqual(r.status_code, 401)
+
+    def test_rol_dado_a_media_sesion_exige_volver_a_entrar_con_totp(self):
+        u = crear("10002", TITULAR)
+        self.login("10002")
+        u.groups.add(Group.objects.get(name=ADMIN))
+        r = self.client.get("/api/cuentas/personal/")
+        self.assertEqual(r.status_code, 403)
+        self.assertIn("TOTP", r.json()["detail"])
+
+
+class RolesTests(Base):
+    def setUp(self):
+        super().setUp()
+        self.admin = crear("90001", ADMIN, totp=True)
+        self.entrar_personal(self.admin)
+
+    def poner(self, numero, roles):
+        return self.client.put(f"/api/cuentas/personal/{numero}/roles/", {"roles": roles},
+                               content_type="application/json")
+
+    def test_asigna_y_quita_roles_sin_tocar_titular(self):
+        crear("10002", TITULAR)
+        r = self.poner("10002", [VERIFICADOR, AUDITOR])
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.json()["roles"], [AUDITOR, TITULAR, VERIFICADOR])
+        self.assertEqual(self.poner("10002", []).json()["roles"], [TITULAR])
+        self.assertEqual(Registro.objects.filter(accion="usuario.roles").count(), 2)
+
+    def test_reglas(self):
+        crear("10002", TITULAR)
+        self.assertEqual(self.poner("10002", [ADMIN, APROBADOR]).status_code, 400)
+        self.assertEqual(self.poner("10002", [TITULAR]).status_code, 400)
+        self.assertEqual(self.poner("10002", ["DIOS"]).status_code, 400)
+        self.assertEqual(self.poner("90001", [AUDITOR]).status_code, 403)  # los propios
+        self.assertEqual(self.poner("77777", [AUDITOR]).status_code, 404)
+
+    def test_solo_admin(self):
+        crear("10002", TITULAR)
+        verificador = crear("90002", VERIFICADOR, totp=True)
+        otro = Client()
+        self.entrar_personal(verificador, cliente=otro)
+        self.assertEqual(otro.get("/api/cuentas/personal/").status_code, 403)
+        self.assertEqual(self.client.get("/api/cuentas/personal/?q=1000").json()["cuentas"][0]["numero_empleado"],
+                         "10002")
+
+
+class ComandoYBitacoraTests(Base):
+    def test_crear_personal(self):
+        call_command("crear_personal", "90009", "--nombre", "Ana", "--roles", "admin", "--contrasena", CONTRASENA,
+                     stdout=io.StringIO())
+        u = Usuario.objects.get(username="90009")
+        self.assertEqual([g.name for g in u.groups.all()], [ADMIN])
+
+    def test_bitacora_detecta_alteracion(self):
+        crear("10002", TITULAR)
+        self.login("10002")
+        self.login("10002", "mala-mala-mala")
+        self.assertTrue(verificar()["ok"])
+        Registro.objects.filter(accion="acceso.fallido").update(actor="otro")
+        resultado = verificar()
+        self.assertFalse(resultado["ok"])
+        self.assertIn("alterado", resultado["motivo"])
