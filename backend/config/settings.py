@@ -157,6 +157,8 @@ LLAVE = {
     # el servidor nunca conoce: se pide en la terminal (crear_ac, renovar_crl_raiz).
     "AC_CLAVE": os.getenv("LLAVE_AC_CLAVE", "") or ("dev-llave-metro-ac-sin-validez" if ENTORNO == "PRUEBAS" else ""),
     "TOTP_EMISOR": os.getenv("LLAVE_TOTP_EMISOR", "LLAVE METRO (pruebas)"),
+    # Días antes del vencimiento desde los que se puede renovar con la llave vigente (sin cita presencial)
+    "RENOVACION_DIAS": int(os.getenv("LLAVE_RENOVACION_DIAS", "30")),
     # Tiempo entre la contraseña correcta y el código TOTP del personal
     "PENDIENTE_TOTP_SEGUNDOS": 300,
     # Versión del aviso de privacidad que se acepta al registrarse (cambiarla obliga a aceptar la nueva, fase 3)

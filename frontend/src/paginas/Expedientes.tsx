@@ -130,6 +130,18 @@ function Detalle({ exp, alCambiar }: { exp: Expediente; alCambiar: (e: Expedient
   )
 }
 
+/** Los de pki.autoridad.MOTIVOS (el aprobador puede usar todos). */
+const MOTIVOS_REVOCACION: Record<string, string> = {
+  baja: 'Baja del empleado',
+  cambio_adscripcion: 'Cambio de adscripción',
+  compromiso_llave: 'Llave comprometida',
+  perdida_medio: 'Pérdida del medio (USB o equipo)',
+  robo: 'Robo del medio',
+  error_emision: 'Error en la emisión',
+  reemplazado: 'Reemplazado por otro certificado',
+  solicitud_titular: 'A solicitud del titular',
+}
+
 const ETIQUETA: Record<Accion, string> = {
   enviar: 'Enviar',
   validar_identidad: 'Validar identidad',
@@ -147,6 +159,7 @@ function FormularioAccion({ exp, accion, cerrar, alCambiar }: {
 }) {
   const [motivo, setMotivo] = useState('')
   const [suplantacion, setSuplantacion] = useState(false)
+  const [motivoRevocacion, setMotivoRevocacion] = useState('baja')
   const [v, setV] = useState<Validacion>({ identificacion: 'INE', vigente: false, coincide_foto: false,
     coincide_datos: false })
   const [error, setError] = useState('')
@@ -158,7 +171,9 @@ function FormularioAccion({ exp, accion, cerrar, alCambiar }: {
     setError('')
     setOcupado(true)
     try {
-      const datos = accion === 'validar_identidad' ? v : accion === 'rechazar' && suplantacion ? { suplantacion } : {}
+      const datos = accion === 'validar_identidad' ? v
+        : accion === 'rechazar' && suplantacion ? { suplantacion }
+          : accion === 'revocar' ? { motivo_revocacion: motivoRevocacion } : {}
       alCambiar(await expedientes.transicion(exp.id, accion, motivo, datos))
     } catch (e) {
       setError(e instanceof ErrorApi ? e.message : 'Ocurrió un error inesperado')
@@ -195,6 +210,16 @@ function FormularioAccion({ exp, accion, cerrar, alCambiar }: {
         <p className="mb-3 text-sm text-slate-700">
           Se autoriza la emisión del certificado a nombre de <strong>{exp.titular.nombre_completo}</strong>.
         </p>
+      )}
+      {accion === 'revocar' && (
+        <>
+          <label className="mb-1 block text-sm font-medium">Motivo de revocación (va en el OCSP y la CRL)</label>
+          <select value={motivoRevocacion} onChange={(e) => setMotivoRevocacion(e.target.value)}
+            className="mb-3 w-full rounded-md border border-slate-300 px-2 py-2 text-sm">
+            {Object.entries(MOTIVOS_REVOCACION).map(([k, t]) => <option key={k} value={k}>{t}</option>)}
+          </select>
+          <p className="mb-3 text-xs text-red-700">Definitivo. SIFE dejará de aceptar este certificado en la siguiente firma.</p>
+        </>
       )}
       {pideMotivo && (
         <>

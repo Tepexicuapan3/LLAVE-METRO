@@ -54,8 +54,20 @@ REGLAS = [
     Regla("rechazar", E.IDENTIDAD_VALIDADA, E.RECHAZADO, frozenset({APROBADOR}), motivo=True),
     Regla("aprobar", E.IDENTIDAD_VALIDADA, E.APROBADO, frozenset({APROBADOR})),
     Regla("emitir", E.APROBADO, E.CERTIFICADO_EMITIDO, frozenset({SISTEMA})),
-    Regla("revocar", E.CERTIFICADO_EMITIDO, E.CERTIFICADO_REVOCADO, frozenset({APROBADOR, SISTEMA}), motivo=True),
+    # El titular puede revocar SU certificado (perdió la USB): no espera a nadie
+    Regla("revocar", E.CERTIFICADO_EMITIDO, E.CERTIFICADO_REVOCADO, frozenset({APROBADOR, SISTEMA, PROPIO_TITULAR}),
+          motivo=True),
+    # Renovación con la llave vigente (servicio.renovar): solo la dispara el sistema tras comprobar la posesión
+    Regla("renovar", E.REGISTRADO, E.CERTIFICADO_EMITIDO, frozenset({SISTEMA})),
 ]
+
+# Motivos que puede elegir el titular (el aprobador puede usar todos los de pki.autoridad.MOTIVOS)
+MOTIVOS_TITULAR = {
+    "perdida_medio": "Pérdida de la memoria USB o del equipo con la llave",
+    "robo": "Robo de la memoria USB o del equipo con la llave",
+    "compromiso_llave": "Otra persona conoce o pudo usar la llave",
+    "solicitud_titular": "El titular ya no necesita el certificado",
+}
 
 ACCIONES = sorted({r.accion for r in REGLAS})
 
@@ -119,6 +131,10 @@ def transicionar(exp: Expediente, accion: str, actor: Usuario | None, *, motivo:
         exp.verificador, exp.aprobador = None, None  # al volver, se valida de nuevo y por quien toque
     elif accion == "rechazar" and datos.get("suplantacion"):
         datos = {"suplantacion": True, **_liberar_identificadores(exp.titular, actor, request)}
+    elif accion == "revocar":
+        # El expediente y el certificado se revocan JUNTOS: si solo cambiara el expediente, el OCSP seguiría
+        # diciendo "good" y SIFE seguiría aceptando la firma.
+        datos = _revocar_certificado_del_expediente(exp, datos, actor, request)
 
     anterior = exp.estado
     exp.estado = regla.hacia
@@ -132,6 +148,26 @@ def transicionar(exp: Expediente, accion: str, actor: Usuario | None, *, motivo:
     registrar(f"expediente.{accion}", actor=f"usuario:{actor.username}" if actor else "sistema", objeto=exp,
               request=request, datos={"de": anterior, "a": exp.estado, "titular": exp.titular.username})
     return exp
+
+
+def _revocar_certificado_del_expediente(exp: Expediente, datos: dict, actor: Usuario | None, request) -> dict:
+    from apps.pki import servicio as pki
+    from apps.pki.autoridad import MOTIVOS
+    from apps.pki.models import Certificado
+
+    motivo = datos.get("motivo_revocacion")
+    if motivo not in MOTIVOS:
+        raise ErrorExpediente(f"Indica el motivo de revocación: {', '.join(sorted(MOTIVOS))}", 400)
+    if actor is not None and actor.pk == exp.titular_id and motivo not in MOTIVOS_TITULAR:
+        raise ErrorExpediente(f"Motivos que puedes elegir: {', '.join(MOTIVOS_TITULAR)}", 400)
+    cert = Certificado.objects.filter(expediente=exp, estado=Certificado.Estado.VIGENTE).first()
+    if cert is None:
+        raise ErrorExpediente("Este expediente no tiene un certificado vigente que revocar")
+    try:
+        pki.revocar(cert, motivo, actor=f"usuario:{actor.username}" if actor else "sistema", request=request)
+    except pki.ErrorPki as e:
+        raise ErrorExpediente(e.mensaje, e.estado) from e
+    return {"motivo_revocacion": motivo, "serie": cert.serie}
 
 
 def _revisar_validacion(datos: dict) -> dict:
@@ -170,15 +206,21 @@ def solicitar_certificado(u: Usuario, csr_pem: str, contrasena: str, request=Non
     La contraseña se revisa FUERA de la transacción de emisión: si fallara dentro, el rollback borraría el contador
     de intentos y la bitácora, y el bloqueo nunca llegaría.
     """
+    reautenticar(u, contrasena, "certificado.solicitud_rechazada", request)
+    return _emitir_para_expediente(u, csr_pem, request)
+
+
+def reautenticar(u: Usuario, contrasena: str, accion_fallo: str, request=None):
+    """Vuelve a pedir la contraseña de la cuenta para una operación sensible. Va FUERA de cualquier transacción:
+    dentro, el rollback borraría el contador de intentos y la bitácora, y el bloqueo nunca llegaría."""
     from apps.cuentas.servicios import bloqueada, registrar_fallo
 
     if bloqueada(u):
         raise ErrorExpediente("Demasiados intentos fallidos: espera 15 minutos", 401)
     if not u.check_password(contrasena or ""):
         registrar_fallo(u, request)
-        registrar("certificado.solicitud_rechazada", objeto=u, request=request, datos={"paso": "contrasena"})
+        registrar(accion_fallo, objeto=u, request=request, datos={"paso": "contrasena"})
         raise ErrorExpediente("La contraseña de tu cuenta no es correcta", 401)
-    return _emitir_para_expediente(u, csr_pem, request)
 
 
 @transaction.atomic
@@ -194,6 +236,130 @@ def _emitir_para_expediente(u: Usuario, csr_pem: str, request=None):
         raise ErrorExpediente(e.mensaje, e.estado) from e
     transicionar(exp, "emitir", None, datos={"serie": cert.serie, "huella": cert.huella_sha256}, request=request)
     return cert
+
+
+# ============================================================================================ revocar y renovar
+
+def revocar_por_titular(u: Usuario, cert, motivo_revocacion: str, detalle: str, contrasena: str, request=None):
+    """"Perdí mi USB": el titular revoca SU certificado, de inmediato y para siempre. Lo ya firmado sigue válido."""
+    from apps.pki import servicio as pki
+
+    if cert.titular_id != u.pk:
+        raise ErrorExpediente("No existe ese certificado", 404)
+    if motivo_revocacion not in MOTIVOS_TITULAR:
+        raise ErrorExpediente(f"Motivos que puedes elegir: {', '.join(MOTIVOS_TITULAR)}", 400)
+    reautenticar(u, contrasena, "certificado.revocacion_rechazada", request)
+    texto = (detalle or "").strip() or MOTIVOS_TITULAR[motivo_revocacion]
+    with transaction.atomic():
+        exp = cert.expediente
+        if exp is not None and exp.estado == E.CERTIFICADO_EMITIDO:
+            transicionar(exp, "revocar", u, motivo=texto, datos={"motivo_revocacion": motivo_revocacion},
+                         request=request)
+        else:  # emitido sin expediente (laboratorio) o expediente ya cerrado
+            try:
+                pki.revocar(cert, motivo_revocacion, actor=f"usuario:{u.username}", request=request)
+            except pki.ErrorPki as e:
+                raise ErrorExpediente(e.mensaje, e.estado) from e
+    cert.refresh_from_db()
+    return cert
+
+
+ETIQUETA_RETO = b"LLAVE-METRO|renovacion|v1|"
+SESION_RETO = "reto_renovacion"
+VIDA_RETO = 300
+
+
+def certificado_vigente(u: Usuario):
+    from django.utils import timezone
+
+    from apps.pki.models import Certificado
+
+    return (Certificado.objects.filter(titular=u, estado=Certificado.Estado.VIGENTE,
+                                       vigente_hasta__gt=timezone.now()).order_by("-vigente_hasta").first())
+
+
+def puede_renovar(cert) -> bool:
+    from django.conf import settings
+    from django.utils import timezone
+
+    if cert is None or cert.estado != "VIGENTE" or cert.vigente_hasta <= timezone.now():
+        return False
+    return (cert.vigente_hasta - timezone.now()).days <= settings.LLAVE["RENOVACION_DIAS"]
+
+
+def reto_renovacion(u: Usuario, request) -> dict:
+    """Un reto al azar que el titular firma con su llave ACTUAL: así demuestra que la sigue teniendo."""
+    import base64
+    import secrets
+    import time
+
+    cert = certificado_vigente(u)
+    if not puede_renovar(cert):
+        raise ErrorExpediente("Solo se renueva un certificado vigente en sus últimos días. Si venció o lo "
+                              "revocaste, inicia un trámite nuevo")
+    reto = secrets.token_bytes(32)
+    request.session[SESION_RETO] = {"r": base64.b64encode(reto).decode(), "serie": cert.serie, "t": time.time()}
+    return {"reto": base64.b64encode(reto).decode(), "etiqueta": ETIQUETA_RETO.decode(), "serie": cert.serie}
+
+
+def _verificar_reto(cert, reto: bytes, firma: bytes) -> bool:
+    from cryptography import x509 as cx509
+    from cryptography.exceptions import InvalidSignature
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives.asymmetric import ec, padding, rsa
+
+    publica = cx509.load_der_x509_certificate(bytes(cert.der)).public_key()
+    datos = ETIQUETA_RETO + reto
+    try:
+        if isinstance(publica, rsa.RSAPublicKey):
+            publica.verify(firma, datos, padding.PKCS1v15(), hashes.SHA256())
+        elif isinstance(publica, ec.EllipticCurvePublicKey):
+            publica.verify(firma, datos, ec.ECDSA(hashes.SHA256()))
+        else:
+            return False
+        return True
+    except InvalidSignature:
+        return False
+
+
+def renovar(u: Usuario, firma_reto_b64: str, csr_pem: str, request):
+    """Renovación estilo SAT: con la llave vigente se pide un certificado para una llave NUEVA. El anterior se revoca
+    como "reemplazado" y todo pasa en una sola transacción: si falla la emisión, el anterior sigue vigente."""
+    import base64
+    import binascii
+    import time
+
+    from apps.pki import servicio as pki
+
+    guardado = request.session.pop(SESION_RETO, None)  # un solo uso, salga bien o mal
+    if not guardado or time.time() - guardado.get("t", 0) > VIDA_RETO:
+        raise ErrorExpediente("El reto venció: vuelve a empezar la renovación", 400)
+    cert = certificado_vigente(u)
+    if cert is None or cert.serie != guardado["serie"] or not puede_renovar(cert):
+        raise ErrorExpediente("Tu certificado ya no se puede renovar", 409)
+    try:
+        firma = base64.b64decode(firma_reto_b64, validate=True)
+    except (binascii.Error, ValueError) as e:
+        raise ErrorExpediente("La firma del reto no es válida", 400) from e
+    if not _verificar_reto(cert, base64.b64decode(guardado["r"]), firma):
+        registrar("certificado.renovacion_rechazada", objeto=u, request=request, datos={"paso": "posesion"})
+        raise ErrorExpediente("La firma no corresponde a tu llave actual: elige el .key de tu certificado vigente",
+                              403)
+    with transaction.atomic():
+        anterior = cert.expediente
+        if anterior is not None and anterior.estado == E.CERTIFICADO_EMITIDO:
+            transicionar(anterior, "revocar", None, motivo="Renovado: reemplazado por un certificado nuevo",
+                         datos={"motivo_revocacion": "reemplazado"}, request=request)
+        else:
+            pki.revocar(cert, "reemplazado", actor="sistema", request=request)
+        nuevo_exp = abrir(u, request)
+        try:
+            nuevo = pki.emitir(csr_pem, u, actor=f"usuario:{u.username}", expediente=nuevo_exp, request=request)
+        except pki.ErrorPki as e:
+            raise ErrorExpediente(e.mensaje, e.estado) from e
+        transicionar(nuevo_exp, "renovar", None, datos={"serie": nuevo.serie, "renueva": cert.serie},
+                     request=request)
+    return nuevo
 
 
 # ============================================================================================ titular

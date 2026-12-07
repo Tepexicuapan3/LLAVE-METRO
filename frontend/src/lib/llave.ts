@@ -85,6 +85,18 @@ export async function abrirLlave(der: Uint8Array, contrasena: string): Promise<C
     ['sign'])
 }
 
+/**
+ * Renovación: firma el reto del servidor con la llave ACTUAL (prueba de que la sigues teniendo).
+ * Lo firmado = etiqueta + reto, igual que lo verifica el backend (expedientes/servicio.py: ETIQUETA_RETO).
+ */
+export async function firmarReto(llave: CryptoKey, etiqueta: string, reto: Uint8Array): Promise<Uint8Array> {
+  const e = new TextEncoder().encode(etiqueta)
+  const datos = new Uint8Array(e.length + reto.length)
+  datos.set(e)
+  datos.set(reto, e.length)
+  return new Uint8Array(await crypto.subtle.sign(FIRMA, llave, buffer(datos)))
+}
+
 export type FirmaNueva = {
   /** El .key: llave privada cifrada con la contraseña del titular */
   llave: Uint8Array

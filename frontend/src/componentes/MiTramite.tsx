@@ -78,7 +78,9 @@ export function MiTramite() {
               <GenerarFirma numero={exp.titular.numero_empleado} alEmitir={cargar} />
             </div>
           )}
-          {(exp.estado === 'CERTIFICADO_EMITIDO' || exp.estado === 'CERTIFICADO_REVOCADO') && <MisCertificados />}
+          {(exp.estado === 'CERTIFICADO_EMITIDO' || exp.estado === 'CERTIFICADO_REVOCADO') && (
+            <MisCertificados numero={exp.titular.numero_empleado} alCambiar={cargar} />
+          )}
           {exp.acciones.includes('enviar') && !editando && (
             <Boton disabled={ocupado} onClick={() => void hacer(expedientes.enviar)}>
               {exp.estado === 'PENDIENTE_DE_CORRECCION' ? 'Volver a enviar' : 'Enviar a revisión'}

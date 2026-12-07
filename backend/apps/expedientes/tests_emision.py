@@ -132,7 +132,9 @@ class EmisionDesdeExpedienteTests(ConAc):
     def test_misma_llave_no_se_reusa(self):
         self.aprobar()
         self.assertEqual(self.solicitar().status_code, 201)
-        servicio.transicionar(self.exp, "revocar", self.aprobador, motivo="Perdió la memoria USB con su llave")
+        servicio.transicionar(self.exp, "revocar", self.aprobador, motivo="Perdió la memoria USB con su llave",
+                              datos={"motivo_revocacion": "perdida_medio"})
+        self.assertEqual(Certificado.objects.get().estado, Certificado.Estado.REVOCADO)  # también en la AC
         nuevo = servicio.abrir(self.titular)
         for accion, actor, datos in (("enviar", self.titular, None), ("validar_identidad", self.verificador,
                                      VALIDACION), ("aprobar", self.aprobador, None)):

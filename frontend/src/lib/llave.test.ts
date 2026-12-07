@@ -10,7 +10,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { Pkcs10CertificateRequest } from '@peculiar/x509'
 import { entero, hex } from './der.ts'
-import { abrirLlave, cifrarPkcs8, generarFirma, problemasContrasena } from './llave.ts'
+import { abrirLlave, cifrarPkcs8, firmarReto, generarFirma, problemasContrasena } from './llave.ts'
 
 const CONTRASENA = 'Llave-de-prueba-2026'
 
@@ -60,6 +60,16 @@ test('reglas de la contraseña de la llave', () => {
   assert.ok(problemasContrasena('soloLetrasLargas', 'soloLetrasLargas', '10002').length > 0)
   assert.ok(problemasContrasena('Mi10002numero', 'Mi10002numero', '10002').length > 0)
   assert.ok(problemasContrasena('Abcdefgh12', 'Abcdefgh13', '10002').length > 0)
+})
+
+test('firma del reto de renovación: etiqueta + reto, verificable con la llave pública', async () => {
+  const { llave, csrPem } = await generarFirma(CONTRASENA, '10002')
+  const privada = await abrirLlave(llave, CONTRASENA)
+  const reto = crypto.getRandomValues(new Uint8Array(32))
+  const firma = await firmarReto(privada, 'LLAVE-METRO|renovacion|v1|', reto)
+  const esperado = new Uint8Array([...new TextEncoder().encode('LLAVE-METRO|renovacion|v1|'), ...reto])
+  const publica = await new Pkcs10CertificateRequest(csrPem).publicKey.export(crypto)
+  assert.ok(await crypto.subtle.verify({ name: 'RSASSA-PKCS1-v1_5' }, publica, firma, esperado))
 })
 
 test('entero DER', () => {
