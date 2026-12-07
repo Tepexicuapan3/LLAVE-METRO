@@ -18,6 +18,8 @@ Titular (navegador) ──► frontend (React + TS + Tailwind · :5175) ──�
 | [`backend/`](backend/) | Django 5 + DRF |
 | [`frontend/`](frontend/) | React 18 + TypeScript + Vite + Tailwind |
 | [`docs/PLAN.md`](docs/PLAN.md) | Decisiones, contrato con SIFE, política criptográfica, modelo de datos y fases |
+| [`docs/PRUEBA-COMPLETA.md`](docs/PRUEBA-COMPLETA.md) | **Guía paso a paso**: `.env`, arranque y recorrido completo hasta firmar en SIFE desde una USB |
+| [`docs/INTEGRACION-SIFE.md`](docs/INTEGRACION-SIFE.md) | Cómo se conecta con SIFE y la prueba de punta a punta automatizada |
 
 ## Levantar en desarrollo (Windows, PowerShell)
 
