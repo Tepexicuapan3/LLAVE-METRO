@@ -28,7 +28,12 @@ export type DatosRegistro = {
   acepto_aviso: boolean
 }
 
-export type RespuestaLogin = { perfil: Perfil } | { requiere_totp: true; requiere_alta_totp: boolean }
+export type RespuestaLogin =
+  | { perfil: Perfil }
+  | { requiere_totp: true; requiere_alta_totp: boolean }
+  | { requiere_cambio_contrasena: true }
+
+export type AccionCuenta = 'restablecer-contrasena' | 'restablecer-totp' | 'desbloquear' | 'desactivar' | 'activar'
 
 export type Cuenta = {
   id: string
@@ -39,6 +44,7 @@ export type Cuenta = {
   activo: boolean
   totp: boolean
   bloqueada: boolean
+  contrasena_temporal: boolean
 }
 
 export const ROLES_PERSONAL: Rol[] = ['VERIFICADOR', 'APROBADOR', 'ADMIN', 'AUDITOR']
@@ -58,6 +64,10 @@ export const cuentas = {
       'GET',
       `/api/cuentas/personal/?q=${encodeURIComponent(q)}`,
     ),
+  cambiarTemporal: (nueva: string) => pedir<RespuestaLogin>('POST', '/api/cuentas/contrasena/temporal/', { nueva }),
+  accionCuenta: (numero: string, accion: AccionCuenta) =>
+    pedir<Cuenta & { temporal?: string; vence?: string }>(
+      'POST', `/api/cuentas/personal/${encodeURIComponent(numero)}/${accion}/`),
   ponerRoles: (numero: string, roles: Rol[]) =>
     pedir<Cuenta>('PUT', `/api/cuentas/personal/${encodeURIComponent(numero)}/roles/`, { roles }),
 }

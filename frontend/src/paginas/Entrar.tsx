@@ -1,11 +1,11 @@
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { ErrorApi } from '../api/cliente'
-import { cuentas } from '../api/cuentas'
+import { cuentas, type RespuestaLogin } from '../api/cuentas'
 import { Aviso, Boton, Campo, Marco, Tarjeta } from '../componentes/ui'
 import { useSesion } from '../sesion'
 
-type Paso = { tipo: 'contrasena' } | { tipo: 'alta'; secreto: string; uri: string } | { tipo: 'codigo' }
+type Paso = { tipo: 'contrasena' } | { tipo: 'cambio' } | { tipo: 'alta'; secreto: string; uri: string } | { tipo: 'codigo' }
 
 export function Entrar() {
   const { entrar } = useSesion()
@@ -14,6 +14,8 @@ export function Entrar() {
   const [numero, setNumero] = useState('')
   const [contrasena, setContrasena] = useState('')
   const [codigo, setCodigo] = useState('')
+  const [nueva, setNueva] = useState('')
+  const [repetida, setRepetida] = useState('')
   const [error, setError] = useState('')
   const [ocupado, setOcupado] = useState(false)
 
@@ -33,20 +35,41 @@ export function Entrar() {
     }
   }
 
+  /** Lo que sigue después de la contraseña (o de cambiar la temporal). */
+  async function seguir(r: RespuestaLogin) {
+    if ('perfil' in r) {
+      entrar(r.perfil)
+      ir('/')
+    } else if ('requiere_cambio_contrasena' in r) {
+      setPaso({ tipo: 'cambio' })
+    } else if (r.requiere_alta_totp) {
+      const alta = await cuentas.altaTotp()
+      setPaso({ tipo: 'alta', ...alta })
+    } else {
+      setPaso({ tipo: 'codigo' })
+    }
+  }
+
   function enviarContrasena(ev: FormEvent) {
     ev.preventDefault()
     void intentar(async () => {
       const r = await cuentas.login(numero.trim(), contrasena)
       setContrasena('')
-      if ('perfil' in r) {
-        entrar(r.perfil)
-        ir('/')
-      } else if (r.requiere_alta_totp) {
-        const alta = await cuentas.altaTotp()
-        setPaso({ tipo: 'alta', ...alta })
-      } else {
-        setPaso({ tipo: 'codigo' })
-      }
+      await seguir(r)
+    })
+  }
+
+  function enviarCambio(ev: FormEvent) {
+    ev.preventDefault()
+    if (nueva !== repetida) {
+      setError('Las contraseñas no coinciden')
+      return
+    }
+    void intentar(async () => {
+      const r = await cuentas.cambiarTemporal(nueva)
+      setNueva('')
+      setRepetida('')
+      await seguir(r)
     })
   }
 
@@ -74,6 +97,19 @@ export function Entrar() {
             <p className="mt-4 text-center text-sm text-slate-600">
               ¿Primera vez? <Link to="/registro" className="underline">Regístrate</Link>
             </p>
+          </form>
+        )}
+
+        {paso.tipo === 'cambio' && (
+          <form onSubmit={enviarCambio}>
+            <Aviso tipo="info">
+              Entraste con una contraseña temporal. Elige la tuya: el administrador no la conocerá.
+            </Aviso>
+            <Campo etiqueta="Contraseña nueva" name="nueva" type="password" required value={nueva}
+              onChange={(e) => setNueva(e.target.value)} autoComplete="new-password" ayuda="Mínimo 10 caracteres" />
+            <Campo etiqueta="Repítela" name="repetida" type="password" required value={repetida}
+              onChange={(e) => setRepetida(e.target.value)} autoComplete="new-password" />
+            <Boton disabled={ocupado || !nueva}>Guardar y continuar</Boton>
           </form>
         )}
 

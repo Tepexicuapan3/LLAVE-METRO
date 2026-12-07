@@ -6,6 +6,7 @@ from django.contrib.auth.models import Group
 from django.core.cache import cache
 from django.core.management import call_command
 from django.test import Client, TestCase
+from django.utils import timezone
 
 from apps.auditoria.models import Registro
 from apps.auditoria.servicio import verificar
@@ -247,6 +248,91 @@ class RolesTests(Base):
         self.assertEqual(otro.get("/api/cuentas/personal/").status_code, 403)
         self.assertEqual(self.client.get("/api/cuentas/personal/?q=1000").json()["cuentas"][0]["numero_empleado"],
                          "10002")
+
+
+class RecuperarAccesoTests(Base):
+    def setUp(self):
+        super().setUp()
+        self.admin = crear("90001", ADMIN, totp=True)
+        self.entrar_personal(self.admin)
+
+    def accion(self, numero, accion):
+        return self.client.post(f"/api/cuentas/personal/{numero}/{accion}/")
+
+    def test_contrasena_temporal_obliga_a_cambiarla(self):
+        crear("10002", TITULAR)
+        r = self.accion("10002", "restablecer-contrasena")
+        self.assertEqual(r.status_code, 200, r.content)
+        temporal = r.json()["temporal"]
+        self.assertTrue(r.json()["temporal"])
+        otro = Client()
+        self.assertEqual(self.login("10002", cliente=otro).status_code, 401)  # la anterior ya no sirve
+        r = self.login("10002", temporal, cliente=otro)
+        self.assertEqual(r.json(), {"requiere_cambio_contrasena": True})
+        self.assertEqual(otro.get("/api/cuentas/yo/").status_code, 403)  # todavía sin sesión
+        r = otro.post("/api/cuentas/contrasena/temporal/", {"nueva": temporal}, content_type="application/json")
+        self.assertEqual(r.status_code, 400)  # igual a la temporal
+        r = otro.post("/api/cuentas/contrasena/temporal/", {"nueva": "Mi-Nueva-Segura-27"},
+                      content_type="application/json")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertIn("perfil", r.json())
+        self.assertFalse(Usuario.objects.get(username="10002").debe_cambiar_contrasena)
+        # la temporal nunca va a la bitácora
+        for reg in Registro.objects.all():
+            self.assertNotIn(temporal, str(reg.contenido()))
+
+    def test_personal_cambia_la_temporal_y_sigue_al_totp(self):
+        verificador = crear("90002", VERIFICADOR, totp=True)
+        temporal = self.accion("90002", "restablecer-contrasena").json()["temporal"]
+        otro = Client()
+        self.login("90002", temporal, cliente=otro)
+        # el pendiente de cambio no sirve para el TOTP
+        r = otro.post("/api/cuentas/totp/verificar/", {"codigo": codigo(verificador)}, content_type="application/json")
+        self.assertEqual(r.status_code, 401)
+        r = otro.post("/api/cuentas/contrasena/temporal/", {"nueva": "Mi-Nueva-Segura-27"},
+                      content_type="application/json")
+        self.assertEqual(r.json(), {"requiere_totp": True, "requiere_alta_totp": False})
+
+    def test_temporal_vencida(self):
+        crear("10002", TITULAR)
+        temporal = self.accion("10002", "restablecer-contrasena").json()["temporal"]
+        Usuario.objects.filter(username="10002").update(contrasena_temporal_vence=timezone.now())
+        r = self.login("10002", temporal, cliente=Client())
+        self.assertEqual(r.status_code, 401)
+        self.assertIn("venció", r.json()["detail"])
+
+    def test_restablecer_totp_y_desbloquear(self):
+        verificador = crear("90002", VERIFICADOR, totp=True)
+        self.assertEqual(self.accion("90002", "restablecer-totp").status_code, 200)
+        verificador.refresh_from_db()
+        self.assertFalse(verificador.totp_confirmado)
+        self.assertTrue(self.login("90002", cliente=Client()).json()["requiere_alta_totp"])
+        crear("10002", TITULAR)
+        self.assertEqual(self.accion("10002", "restablecer-totp").status_code, 409)  # un titular no usa TOTP
+        Usuario.objects.filter(username="10002").update(intentos_fallidos=0,
+                                                         bloqueado_hasta="2999-01-01T00:00:00Z")
+        self.assertEqual(self.accion("10002", "desbloquear").status_code, 200)
+        self.assertEqual(self.login("10002", cliente=Client()).status_code, 200)
+
+    def test_desactivar_corta_el_acceso(self):
+        crear("10002", TITULAR)
+        titular = Client()
+        self.login("10002", cliente=titular)
+        self.assertEqual(self.accion("10002", "desactivar").status_code, 200)
+        self.assertEqual(titular.get("/api/cuentas/yo/").status_code, 403)  # la sesión abierta deja de servir
+        self.assertEqual(self.login("10002", cliente=Client()).status_code, 401)
+        self.accion("10002", "activar")
+        self.assertEqual(self.login("10002", cliente=Client()).status_code, 200)
+
+    def test_nunca_sobre_si_mismo_y_solo_admin(self):
+        for accion in ("restablecer-contrasena", "restablecer-totp", "desactivar"):
+            with self.subTest(accion):
+                self.assertEqual(self.accion("90001", accion).status_code, 403)
+        crear("10002", TITULAR)
+        verificador = crear("90002", VERIFICADOR, totp=True)
+        otro = Client()
+        self.entrar_personal(verificador, cliente=otro)
+        self.assertEqual(otro.post("/api/cuentas/personal/10002/restablecer-contrasena/").status_code, 403)
 
 
 class ComandoYBitacoraTests(Base):

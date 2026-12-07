@@ -30,7 +30,8 @@ from .models import Usuario
 from .permisos import SESION_MFA
 from .roles import ADMIN, PERSONAL, ROLES, es_personal, roles_de
 from .servicios import (RE_CURP, RE_NUMERO, RE_TELEFONO, ErrorCuenta, asignar_roles_personal, bloqueada,
-                        registrar_acceso, registrar_fallo, registrar_titular)
+                        cambiar_activo, desbloquear, registrar_acceso, registrar_fallo, registrar_titular,
+                        restablecer_contrasena, restablecer_totp, temporal_vencida)
 
 SESION_PENDIENTE = "pendiente_totp"
 # El mismo texto si la cuenta no existe, si la contraseña está mal o si está bloqueada: no revela cuál
@@ -68,8 +69,12 @@ def perfil(u: Usuario, request) -> dict:
     }
 
 
-def _pendiente(request) -> Usuario | None:
+def _pendiente(request, cambio: bool = False) -> Usuario | None:
+    """El usuario que ya dio su contraseña. `cambio=True` = el que debe cambiar su temporal; un pendiente de cambio
+    NUNCA sirve para el TOTP (y al revés)."""
     datos = request.session.get(SESION_PENDIENTE) or {}
+    if bool(datos.get("cambio")) != cambio:
+        return None
     if time.time() - datos.get("t", 0) > settings.LLAVE["PENDIENTE_TOTP_SEGUNDOS"]:
         return None
     return Usuario.objects.filter(pk=datos.get("u"), is_active=True).first()
@@ -183,14 +188,66 @@ class LoginView(APIView):
         if request.user.is_authenticated:
             logout(request)
         request.session.cycle_key()  # contra fijación de sesión
-        if es_personal(u):
-            request.session[SESION_PENDIENTE] = {"u": str(u.pk), "t": time.time()}
-            return Response({"requiere_totp": True, "requiere_alta_totp": not u.totp_confirmado})
-        login(request, u)
-        request.session[SESION_MFA] = False
-        registrar_acceso(u)
-        registrar("acceso.exitoso", actor=f"usuario:{u.username}", objeto=u, request=request)
-        return Response({"perfil": perfil(u, request)})
+        if u.debe_cambiar_contrasena:
+            if temporal_vencida(u):
+                registrar("acceso.fallido", actor=f"usuario:{u.username}", objeto=u, request=request,
+                          datos={"paso": "contrasena_temporal_vencida"})
+                return Response({"detail": "Tu contraseña temporal venció: pide al administrador que la restablezca"},
+                                status=status.HTTP_401_UNAUTHORIZED)
+            # Pendiente de cambio: no sirve ni para el TOTP ni para entrar hasta que elija la suya
+            request.session[SESION_PENDIENTE] = {"u": str(u.pk), "t": time.time(), "cambio": True}
+            return Response({"requiere_cambio_contrasena": True})
+        return _seguir(u, request)
+
+
+def _seguir(u: Usuario, request) -> Response:
+    """Después de la contraseña (o de cambiar la temporal): el personal pasa al TOTP; el titular entra."""
+    if es_personal(u):
+        request.session[SESION_PENDIENTE] = {"u": str(u.pk), "t": time.time()}
+        return Response({"requiere_totp": True, "requiere_alta_totp": not u.totp_confirmado})
+    login(request, u, backend="django.contrib.auth.backends.ModelBackend")
+    request.session[SESION_MFA] = False
+    registrar_acceso(u)
+    registrar("acceso.exitoso", actor=f"usuario:{u.username}", objeto=u, request=request)
+    return Response({"perfil": perfil(u, request)})
+
+
+class NuevaContrasenaSerializer(serializers.Serializer):
+    nueva = serializers.CharField(max_length=128)
+
+
+@method_decorator(csrf_protect, name="dispatch")
+class CambiarTemporalView(APIView):
+    """POST /api/cuentas/contrasena/temporal/ {nueva} → sigue como un login normal (TOTP o sesión)."""
+
+    permission_classes = [AllowAny]
+    authentication_classes = []
+    throttle_classes = [LoginThrottle]
+
+    def post(self, request):
+        s = NuevaContrasenaSerializer(data=request.data)
+        s.is_valid(raise_exception=True)
+        u = _pendiente(request, cambio=True)
+        if u is None:
+            return Response(VENCIDO, status=status.HTTP_401_UNAUTHORIZED)
+        if temporal_vencida(u):
+            return Response({"detail": "Tu contraseña temporal venció: pide al administrador que la restablezca"},
+                            status=status.HTTP_401_UNAUTHORIZED)
+        nueva = s.validated_data["nueva"]
+        if u.check_password(nueva):
+            return Response({"detail": "La nueva contraseña debe ser distinta de la temporal"},
+                            status=status.HTTP_400_BAD_REQUEST)
+        try:
+            validate_password(nueva, u)
+        except ValidationError as e:
+            return Response({"detail": " ".join(e.messages)}, status=status.HTTP_400_BAD_REQUEST)
+        u.set_password(nueva)
+        u.debe_cambiar_contrasena = False
+        u.contrasena_temporal_vence = None
+        u.save(update_fields=["password", "debe_cambiar_contrasena", "contrasena_temporal_vence"])
+        registrar("usuario.contrasena_cambiada", actor=f"usuario:{u.username}", objeto=u, request=request,
+                  datos={"origen": "temporal"})
+        return _seguir(u, request)
 
 
 @method_decorator(csrf_protect, name="dispatch")
@@ -306,7 +363,40 @@ class CambiarContrasenaView(APIView):
 def _resumen(u: Usuario) -> dict:
     return {"id": str(u.pk), "numero_empleado": u.username, "nombre_completo": u.nombre_completo(),
             "correo": u.email, "roles": roles_de(u), "activo": u.is_active, "totp": u.totp_confirmado,
-            "bloqueada": bloqueada(u)}
+            "bloqueada": bloqueada(u), "contrasena_temporal": u.debe_cambiar_contrasena}
+
+
+class PersonalAccionView(APIView):
+    """POST /api/cuentas/personal/{numero}/{accion}/ — recuperar acceso. Solo ADMIN con TOTP; nunca sobre sí mismo.
+
+    restablecer-contrasena → {temporal, vence} (se muestra UNA vez) · restablecer-totp · desbloquear ·
+    desactivar · activar
+    """
+
+    roles = [ADMIN]
+
+    def post(self, request, numero: str, accion: str):
+        u = Usuario.objects.filter(username=numero).first()
+        if u is None:
+            return Response({"detail": "No existe esa cuenta"}, status=status.HTTP_404_NOT_FOUND)
+        extra = {}
+        try:
+            if accion == "restablecer-contrasena":
+                extra["temporal"] = restablecer_contrasena(u, request.user, request)
+            elif accion == "restablecer-totp":
+                restablecer_totp(u, request.user, request)
+            elif accion == "desbloquear":
+                desbloquear(u, request.user, request)
+            elif accion in ("desactivar", "activar"):
+                cambiar_activo(u, accion == "activar", request.user, request)
+            else:
+                return Response({"detail": "Acción desconocida"}, status=status.HTTP_404_NOT_FOUND)
+        except ErrorCuenta as e:
+            return _error(e)
+        u.refresh_from_db()
+        if u.contrasena_temporal_vence:
+            extra["vence"] = u.contrasena_temporal_vence.isoformat()
+        return Response({**_resumen(u), **extra})
 
 
 class PersonalListaView(APIView):

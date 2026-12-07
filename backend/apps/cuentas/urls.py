@@ -1,4 +1,4 @@
-from django.urls import path
+from django.urls import path, re_path
 
 from . import views
 
@@ -13,4 +13,7 @@ urlpatterns = [
     path("cuentas/contrasena/", views.CambiarContrasenaView.as_view()),
     path("cuentas/personal/", views.PersonalListaView.as_view()),
     path("cuentas/personal/<str:numero>/roles/", views.PersonalRolesView.as_view()),
+    path("cuentas/contrasena/temporal/", views.CambiarTemporalView.as_view()),
+    re_path(r"^cuentas/personal/(?P<numero>[^/]+)/(?P<accion>restablecer-contrasena|restablecer-totp|desbloquear"
+            r"|desactivar|activar)/$", views.PersonalAccionView.as_view()),
 ]

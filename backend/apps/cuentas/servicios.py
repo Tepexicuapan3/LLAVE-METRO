@@ -77,6 +77,74 @@ def registrar_acceso(u: Usuario):
     Usuario.objects.filter(pk=u.pk).update(last_login=timezone.now(), intentos_fallidos=0, bloqueado_hasta=None)
 
 
+# ============================================================================================ recuperar acceso
+
+# Sin caracteres que se confunden al dictarla o copiarla a mano (0/O, 1/l/I)
+ALFABETO = "ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789"
+VIGENCIA_TEMPORAL = timedelta(hours=72)
+
+
+def contrasena_temporal() -> str:
+    """4 bloques de 4 (≈ 91 bits): fácil de leer en voz alta, imposible de adivinar."""
+    import secrets
+
+    return "-".join("".join(secrets.choice(ALFABETO) for _ in range(4)) for _ in range(4))
+
+
+def temporal_vencida(u: Usuario) -> bool:
+    return bool(u.debe_cambiar_contrasena and u.contrasena_temporal_vence
+                and u.contrasena_temporal_vence < timezone.now())
+
+
+def _sobre_otro(u: Usuario, actor: Usuario):
+    if u.pk == actor.pk:
+        raise ErrorCuenta("No puedes hacerte esta operación a ti mismo: pídesela a otro administrador", 403)
+
+
+@transaction.atomic
+def restablecer_contrasena(u: Usuario, actor: Usuario, request=None) -> str:
+    """Contraseña temporal que el ADMIN ve UNA vez y entrega en persona. Vence en 72 h y se cambia al entrar.
+    Cambiar la contraseña invalida las sesiones abiertas de esa cuenta. Nunca va a la bitácora."""
+    _sobre_otro(u, actor)
+    u = Usuario.objects.select_for_update().get(pk=u.pk)
+    temporal = contrasena_temporal()
+    u.set_password(temporal)
+    u.debe_cambiar_contrasena = True
+    u.contrasena_temporal_vence = timezone.now() + VIGENCIA_TEMPORAL
+    u.intentos_fallidos, u.bloqueado_hasta = 0, None
+    u.save(update_fields=["password", "debe_cambiar_contrasena", "contrasena_temporal_vence", "intentos_fallidos",
+                          "bloqueado_hasta"])
+    registrar("usuario.contrasena_restablecida", actor=f"usuario:{actor.username}", objeto=u, request=request,
+              datos={"vence": u.contrasena_temporal_vence.isoformat()})
+    return temporal
+
+
+@transaction.atomic
+def restablecer_totp(u: Usuario, actor: Usuario, request=None):
+    """Perdió el celular: en su próximo ingreso da de alta el TOTP otra vez."""
+    from .roles import es_personal
+
+    _sobre_otro(u, actor)
+    if not es_personal(u):
+        raise ErrorCuenta("Solo el personal usa TOTP")
+    Usuario.objects.filter(pk=u.pk).update(totp_secreto="", totp_confirmado=False, totp_ultimo_paso=None)
+    registrar("usuario.totp_restablecido", actor=f"usuario:{actor.username}", objeto=u, request=request)
+
+
+def desbloquear(u: Usuario, actor: Usuario, request=None):
+    Usuario.objects.filter(pk=u.pk).update(intentos_fallidos=0, bloqueado_hasta=None)
+    registrar("usuario.desbloqueado", actor=f"usuario:{actor.username}", objeto=u, request=request)
+
+
+def cambiar_activo(u: Usuario, activo: bool, actor: Usuario, request=None):
+    """Desactivar quita el acceso a LLAVE METRO (las sesiones abiertas dejan de servir). NO revoca su certificado:
+    eso se hace aparte, si corresponde."""
+    _sobre_otro(u, actor)
+    Usuario.objects.filter(pk=u.pk).update(is_active=activo)
+    registrar("usuario.activada" if activo else "usuario.desactivada", actor=f"usuario:{actor.username}", objeto=u,
+              request=request)
+
+
 # ============================================================================================ roles
 
 @transaction.atomic

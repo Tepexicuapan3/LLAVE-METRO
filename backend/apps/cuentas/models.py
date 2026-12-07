@@ -26,6 +26,9 @@ class Usuario(AbstractUser):
     # Bloqueo temporal por contraseñas o códigos equivocados (servicios.registrar_fallo)
     intentos_fallidos = models.PositiveSmallIntegerField(default=0)
     bloqueado_hasta = models.DateTimeField(null=True, blank=True)
+    # Contraseña restablecida por un ADMIN: es temporal, vence y hay que cambiarla antes de entrar
+    debe_cambiar_contrasena = models.BooleanField(default=False)
+    contrasena_temporal_vence = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         verbose_name = "usuario"

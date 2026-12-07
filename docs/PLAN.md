@@ -122,9 +122,10 @@ Cómo quedó implementado (fase 2):
 - Bloqueo de 15 minutos tras 5 fallos (contraseña o TOTP). El mismo mensaje si la cuenta no existe o la contraseña está
   mal. Un código TOTP aceptado no vuelve a servir.
 - El login, el registro y el TOTP exigen CSRF aunque no haya sesión (contra el "login CSRF").
-- **Pendientes conocidos:** recuperar la contraseña olvidada requiere SMTP (por ahora la restablece el ADMIN, cuando
-  exista esa pantalla) y el TOTP del personal se da de alta en el primer ingreso solo con la contraseña. En
-  producción conviene que el ADMIN entregue el alta en persona.
+- **Recuperar acceso (hecho):** el ADMIN restablece la contraseña (temporal de 72 h que se ve UNA vez y se cambia al
+  entrar; no va a la bitácora), restablece el TOTP del personal, desbloquea y desactiva/reactiva cuentas, nunca sobre
+  sí mismo. Riesgo aceptado: un ADMIN que restablece contraseña Y TOTP de otra cuenta del personal podría entrar antes
+  que el dueño: entrega en persona y bitácora. Con SMTP se podrá recuperar sin el ADMIN.
 - **Riesgo aceptado:** alguien puede registrarse con el número de empleado de otra persona. No obtiene nada, porque el
   verificador revisa la INE en persona; la persona real lo reporta y el expediente se rechaza (fase 3).
 

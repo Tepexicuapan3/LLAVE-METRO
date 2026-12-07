@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { ErrorApi } from '../api/cliente'
-import { cuentas, ROLES_PERSONAL, type Cuenta, type Rol } from '../api/cuentas'
+import { cuentas, ROLES_PERSONAL, type AccionCuenta, type Cuenta, type Rol } from '../api/cuentas'
 import { Aviso, Marco, Tarjeta } from '../componentes/ui'
 import { useSesion } from '../sesion'
 
@@ -11,6 +11,26 @@ export function Personal() {
   const [lista, setLista] = useState<Cuenta[]>([])
   const [descripciones, setDescripciones] = useState<Record<string, string>>({})
   const [aviso, setAviso] = useState<{ tipo: 'ok' | 'error'; texto: string } | null>(null)
+  const [temporal, setTemporal] = useState<{ numero: string; contrasena: string; vence: string } | null>(null)
+
+  async function accion(c: Cuenta, a: AccionCuenta) {
+    const confirmar: Partial<Record<AccionCuenta, string>> = {
+      'restablecer-contrasena': `¿Restablecer la contraseña de ${c.numero_empleado}? Sus sesiones abiertas se cierran.`,
+      'restablecer-totp': `¿Borrar el segundo factor de ${c.numero_empleado}? Lo dará de alta en su próximo ingreso.`,
+      desactivar: `¿Desactivar la cuenta de ${c.numero_empleado}? No podrá entrar (su certificado NO se revoca).`,
+    }
+    if (confirmar[a] && !window.confirm(confirmar[a])) return
+    setAviso(null)
+    setTemporal(null)
+    try {
+      const r = await cuentas.accionCuenta(c.numero_empleado, a)
+      setLista((l) => l.map((x) => (x.id === r.id ? r : x)))
+      if (r.temporal) setTemporal({ numero: c.numero_empleado, contrasena: r.temporal, vence: r.vence ?? '' })
+      else setAviso({ tipo: 'ok', texto: `Listo: ${a.replace('-', ' ')} para ${c.numero_empleado}` })
+    } catch (e) {
+      setAviso({ tipo: 'error', texto: e instanceof ErrorApi ? e.message : 'No se pudo completar' })
+    }
+  }
 
   const buscar = useCallback(async (texto: string) => {
     try {
@@ -54,6 +74,17 @@ export function Personal() {
           <button className="rounded-md bg-slate-900 px-4 py-2 text-sm text-white">Buscar</button>
         </form>
         {aviso && <Aviso tipo={aviso.tipo}>{aviso.texto}</Aviso>}
+        {temporal && (
+          <div className="mb-4 rounded-md border-2 border-amber-400 bg-amber-50 p-4 text-sm">
+            <p className="font-medium">Contraseña temporal de {temporal.numero} — se muestra UNA sola vez</p>
+            <p className="my-2 select-all font-mono text-lg tracking-wider">{temporal.contrasena}</p>
+            <p className="text-slate-700">
+              Entrégala en persona. Vence el {new Date(temporal.vence).toLocaleString('es-MX')} y deberá cambiarla al
+              entrar. No la envíes por correo ni por chat.
+            </p>
+            <button onClick={() => setTemporal(null)} className="mt-2 underline">Ya la entregué, ocultar</button>
+          </div>
+        )}
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
@@ -63,7 +94,8 @@ export function Personal() {
                 {ROLES_PERSONAL.map((r) => (
                   <th key={r} className="py-2 pr-4" title={descripciones[r]}>{r}</th>
                 ))}
-                <th className="py-2">TOTP</th>
+                <th className="py-2 pr-4">TOTP</th>
+                <th className="py-2">Acceso</th>
               </tr>
             </thead>
             <tbody>
@@ -83,7 +115,20 @@ export function Personal() {
                           onChange={() => void alternar(c, r)} aria-label={`${r} para ${c.numero_empleado}`} />
                       </td>
                     ))}
-                    <td className="py-2">{c.totp ? '✔' : '—'}</td>
+                    <td className="py-2 pr-4">{c.totp ? '✔' : '—'}</td>
+                    <td className="py-2">
+                      {propia ? <span className="text-xs text-slate-400">tu cuenta</span> : (
+                        <select value="" aria-label={`Acceso de ${c.numero_empleado}`}
+                          onChange={(e) => e.target.value && void accion(c, e.target.value as AccionCuenta)}
+                          className="rounded-md border border-slate-300 px-1 py-1 text-xs">
+                          <option value="">{!c.activo ? 'Desactivada' : c.bloqueada ? 'Bloqueada' : c.contrasena_temporal ? 'Temporal pendiente' : 'Acciones…'}</option>
+                          <option value="restablecer-contrasena">Restablecer contraseña</option>
+                          {c.roles.some((r) => r !== 'TITULAR') && <option value="restablecer-totp">Restablecer TOTP</option>}
+                          {c.bloqueada && <option value="desbloquear">Desbloquear</option>}
+                          {c.activo ? <option value="desactivar">Desactivar cuenta</option> : <option value="activar">Reactivar cuenta</option>}
+                        </select>
+                      )}
+                    </td>
                   </tr>
                 )
               })}
