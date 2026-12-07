@@ -1,17 +1,140 @@
-venv/
-__pycache__/
-*.pyc
-.pytest_cache/
+# ==========================================================================================
+# LLAVE METRO · lo que NUNCA se sube al repositorio
+# Regla: el repo lleva CÓDIGO y PLANTILLAS. Secretos, datos de personas, llaves y bases van
+# fuera (D:\secretos-dev, D:\llave-datos o el gestor de secretos del servidor).
+# ==========================================================================================
+
+# --- Secretos y configuración local -------------------------------------------------------
 .env
-db.sqlite3
-node_modules/
-dist/
-# Nunca se versionan llaves, certificados de AC ni contenedores PKCS#12
-*.pem
+.env.*
+!.env.example
+*.env
+secrets/
+secretos/
+secretos-dev/
+*.secret
+*.secrets
+# Archivos de secretos de Podman/compose (se montan desde fuera del repo)
+compose.override.yaml
+compose.override.yml
+*.local.yaml
+*.local.yml
+
+# --- Criptografía: llaves, certificados, solicitudes, almacenes ----------------------------
+# Llaves privadas (de la AC, del servidor TLS, de titulares de prueba)
 *.key
-*.p12
-*.pfx
+*.pem
+*.priv
+*.p8
+*.pk8
+# Certificados y cadenas (los de la AC de laboratorio se generan, no se versionan)
 *.cer
 *.crt
+*.der
+*.p7b
+*.p7c
+*.chain
+# Contenedores con llave + certificado
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.bks
+# Solicitudes, revocación y estado de la AC
 *.csr
 *.req
+*.crl
+*.ocsp
+*.srl
+index.txt
+index.txt.*
+serial
+serial.old
+# Tokens PKCS#11 / SoftHSM
+softhsm/
+tokens/
+*.so.conf
+
+# --- Datos de personas (protección de datos personales) ------------------------------------
+# Identificaciones, fotos, evidencias biométricas, expedientes y exportaciones
+media/
+uploads/
+cargas/
+expedientes/
+evidencias/
+*.wsq
+*.ansi378
+*.iso19794
+exportaciones/
+*.xlsx
+*.csv
+!**/fixtures/**/*.csv
+!docs/**/*.csv
+
+# --- Bases de datos y respaldos -----------------------------------------------------------
+db.sqlite3
+db.sqlite3-journal
+*.sqlite
+*.sqlite3
+*.db
+*.dump
+*.backup
+*.bak
+respaldos/
+backups/
+pgdata/
+
+# --- Python / Django ----------------------------------------------------------------------
+venv/
+.venv/
+env/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+pip-wheel-metadata/
+staticfiles/
+static_collected/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+*.prof
+
+# --- Node / Vite / React ------------------------------------------------------------------
+node_modules/
+dist/
+dist-ssr/
+.vite/
+*.tsbuildinfo
+.eslintcache
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# --- Logs y temporales --------------------------------------------------------------------
+logs/
+*.log
+*.tmp
+*.temp
+*.swp
+*.swo
+*~
+tmp/
+temp/
+
+# --- Editores y sistema operativo ---------------------------------------------------------
+.idea/
+.vscode/*
+!.vscode/tasks.json
+!.vscode/extensions.json
+*.code-workspace
+.DS_Store
+Thumbs.db
+desktop.ini
+$RECYCLE.BIN/
