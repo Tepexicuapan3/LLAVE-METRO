@@ -1,0 +1,153 @@
+# LLAVE METRO · Plan
+
+> **Entorno de PRUEBAS.** La AC de LLAVE METRO es de laboratorio: sus certificados no tienen validez jurídica hasta
+> que se resuelva el origen de los certificados de producción (decisión I-1 de SIFE: AC propia del STC con facultades
+> confirmadas por Jurídico, o FIRMA-CDMX de la ADIP).
+
+## 1. Qué es y qué no es
+
+LLAVE METRO es el **trámite** para obtener la firma electrónica del STC, como el "Certifica" del SAT:
+
+1. La persona se registra y captura sus datos.
+2. **Su navegador** genera la llave privada y la solicitud (CSR). Descarga `{numero}.key`, cifrada con **su**
+   contraseña. Al servidor solo llega la CSR.
+3. Un oficial verifica su identidad **en persona** (INE) y, si está activado, con la huella 1:1 del Biométrico STC.
+4. Otra persona con rol de aprobación autoriza y la AC emite `{numero}.cer`.
+5. La persona descarga su `.cer` y lo lleva a SIFE, donde firma con `.cer` + `.key` + contraseña.
+
+**No firma documentos.** Firmar es de SIFE-STC (`D:\FIRMA-ELECTRONICA`), que no se modifica para la primera versión.
+
+## 2. Cómo se conecta con SIFE (contrato)
+
+LLAVE METRO hace el papel de **AC externa**, el mismo que SIFE ya probó con `herramientas/ac_externa.py`
+(ver `D:\FIRMA-ELECTRONICA\docs\SIMULACION-AC-EXTERNA.md`). Por eso SIFE no necesita código nuevo.
+
+```
+LLAVE METRO (:8500 / :5175)                               SIFE-STC (:8100)
+ /pki/raiz.cer ─────────── se instala UNA vez ─────────►  SIFE_RAICES_EXTERNAS=<archivo raiz.cer>
+ {numero}.cer + emisora.cer ── el titular los lleva ───►  Panel › Certificados › "LOCAL con AC externa"
+ /pki/ocsp ◄────────────── antes de CADA firma ─────────  revocación en modo hard-fail
+ /pki/crl/emisora.crl ◄─── respaldo de OCSP ────────────  y OCSP incrustado en el PDF (B-LT)
+```
+
+Requisitos que impone SIFE (no negociables):
+
+| # | Requisito | Por qué |
+|---|---|---|
+| C1 | El `.cer` lleva AIA (OCSP) y CRL Distribution Points | SIFE valida la revocación en modo **hard-fail**: sin ellas, no firma |
+| C2 | OCSP disponible siempre que alguien firme | Si LLAVE METRO está caído, **nadie con su certificado puede firmar** en SIFE |
+| C3 | KeyUsage `digitalSignature` + `nonRepudiation` | SIFE exige `digital_signature` al importar |
+| C4 | `.key` = PKCS#8 DER, PBES2 con PBKDF2-HMAC-SHA256 + AES-256-CBC | Es lo que abre `frontend/src/lib/firmaLocal.ts` de SIFE (WebCrypto no trae Argon2 ni 3DES) |
+| C5 | Llave RSA 2048 (PKCS#1 v1.5, SHA-256) o EC P-256 | Lo que firma el navegador de SIFE |
+| C6 | La URL de la AC queda grabada en los certificados | Se fija una vez (`LLAVE_URL_PUBLICA`); cambiarla deja huérfanos los emitidos |
+
+**Cambio recomendado en SIFE (chico, después):** `importar_externo` no comprueba que el `.cer` sea del firmante al
+que se asocia. Agregar que el `serialNumber`/`UID` del sujeto = `numero_empleado` del firmante.
+
+## 3. Decisiones (2026-12-07, del usuario)
+
+| # | Decisión |
+|---|---|
+| L1 | Proyecto aparte en `D:\LLAVE_METRO`, con su propia base |
+| L2 | Desarrollo con **venv**, como SIFE. Sin Redis ni Celery: lo diferido va con tabla de salida + `manage.py`. Podman en Rocky Linux llega en la fase de producción |
+| L3 | La llave y la CSR se generan **en el navegador**. El servidor nunca ve la llave ni su contraseña |
+| L4 | El `.cer` llega a SIFE **a mano** (lo registra el oficial de SIFE). El aviso automático queda para después |
+| L5 | Identidad: **presencial** con INE, huella 1:1 del Biométrico STC opcional (apagada por defecto). Sin OCR ni prueba de vida |
+
+## 4. Política criptográfica (propuesta)
+
+| Pieza | Valor | Nota |
+|---|---|---|
+| Llave del titular | RSA 2048, e = 65537 | La que conocen SAT y ADIP. EC P-256 configurable |
+| Cifrado del `.key` | PBES2 · PBKDF2-HMAC-SHA256 · 600 000 iteraciones · AES-256-CBC | Interoperable con OpenSSL, `cryptography` y SIFE. **Argon2id no**: no existe en PKCS#8 estándar ni en WebCrypto |
+| Contraseña del `.key` | ≥ 10 caracteres, se pide dos veces, distinta del usuario | Nunca viaja al servidor |
+| Formato del certificado | `.cer` en DER (también PEM) | El prompt decía `.cert`: se usa `.cer`, como el SAT |
+| AC raíz | RSA 4096, 20 años, **fuera de línea** (archivo cifrado, solo se usa para firmar la emisora y su CRL) | |
+| AC emisora | RSA 3072, 10 años | En producción, en HSM (PKCS#11) |
+| Certificado del titular | 2 años · KU digitalSignature + nonRepudiation · EKU emailProtection + documentSigning · OID de política propio | Sujeto: CN = nombre, serialNumber = CURP, UID = número de empleado |
+| Revocación | OCSP firmado por la emisora + CRL cada 24 h | |
+
+## 5. Modelo de datos simplificado
+
+El prompt pide 20 tablas. Con las decisiones L1 a L5 alcanzan **9**:
+
+| Tabla | Reemplaza (del prompt) |
+|---|---|
+| `Usuario` (UUID, roles en el mismo modelo) | users, user_profiles, roles, permissions |
+| `Expediente` (máquina de estados) | identity_cases, identity_verifications |
+| `EventoExpediente` | identity_case_events |
+| `VerificacionIdentidad` (presencial / huella: quién, cuándo, resultado; **sin** guardar INE ni imágenes) | identity_documents, biometric_verifications |
+| `Consentimiento` (aviso de privacidad aceptado: versión y fecha) | biometric_consents |
+| `SolicitudCertificado` (CSR) | certificate_requests |
+| `Certificado` (serie, huella, estado, vigencia) | certificates, signing_credentials |
+| `EventoCertificado` | certificate_events |
+| `Bitacora` (encadenada por hash) | audit_logs, security_events |
+
+Se quitan: `certificate_policies` y `certificate_authorities` (una sola política y una sola AC: van en configuración),
+`notifications` (hasta tener SMTP) y `system_settings` (van en `.env`).
+
+**Lo que NO se guarda nunca:** llaves privadas, contraseñas de `.key`, imágenes de la INE, fotos y plantillas
+biométricas.
+
+Estados del expediente:
+
+```
+REGISTRADO → EN_REVISION → IDENTIDAD_VALIDADA → APROBADO → CERTIFICADO_EMITIDO → CERTIFICADO_REVOCADO
+                 │                                   ▲
+                 ├→ PENDIENTE_DE_CORRECCION ─────────┘ (vuelve a EN_REVISION)
+                 └→ RECHAZADO
+```
+
+Regla de separación: quien **valida la identidad** no puede **aprobar la emisión** del mismo expediente (dos
+personas), y nadie resuelve su propio expediente.
+
+## 6. Roles
+
+| Rol | Qué hace |
+|---|---|
+| `TITULAR` | Se registra, genera su llave, consulta su expediente, descarga su `.cer`, pide revocar |
+| `VERIFICADOR` | Valida la identidad en persona (y huella si está activa) |
+| `APROBADOR` | Autoriza la emisión, revoca |
+| `ADMIN` | Usuarios y roles. No aprueba ni verifica |
+| `AUDITOR` | Solo lectura de bitácora y expedientes |
+
+Personal (todo menos TITULAR): contraseña + TOTP obligatorio.
+
+## 7. Fases
+
+Cada fase se entrega funcionando, con pruebas y validada por el usuario antes de pasar a la siguiente.
+
+| Fase | Qué | Probás |
+|---|---|---|
+| **1 · Base** ✅ | Repo, Django + DRF, React + TS + Vite + Tailwind, `Usuario` con UUID (desde el día 1: cambiarlo después obliga a rehacer la base), `/api/salud/`, `.env.example` | `manage.py check`, `manage.py test`, abrir :5175 y ver "Backend OK" |
+| 2 · Cuentas | Registro del titular, login con sesión + CSRF, roles, TOTP para el personal, bloqueo tras fallos | Registro, login, rol sin permiso → 403 |
+| 3 · Expediente y bitácora | Máquina de estados con transiciones permitidas, eventos, bitácora encadenada | Transición prohibida → error; bitácora alterada → se detecta |
+| 4 · AC de laboratorio | Raíz fuera de línea + emisora, `/pki/raiz.cer`, `/pki/ocsp`, `/pki/crl` (portar `ac_externa.py`) | OpenSSL verifica cadena, OCSP y CRL |
+| 5 · Llave en el navegador | `generarLlave.ts` (WebCrypto + `@peculiar/x509`), descarga `.key`, envía CSR, revisión de la CSR en el servidor | **OpenSSL y `cryptography` abren el `.key`**; contraseña mala falla |
+| 6 · Verificación y emisión | Bandejas del verificador y del aprobador, emisión, descarga de `.cer` + `emisora.cer` + `LEEME.txt` (sin contraseña) | Dos personas distintas; el mismo no puede hacer ambas |
+| 7 · **Prueba con SIFE** | Guion completo: emitir en LLAVE METRO → importar en SIFE → firmar → `/validar` VÁLIDO B-LT → revocar en LLAVE METRO → SIFE rechaza la siguiente firma | El objetivo de todo el proyecto |
+| 8 · Revocación y renovación | Revocar (titular u oficial, con motivo), renovar con llave **nueva** | Revocado → OCSP "revoked" y SIFE no firma |
+| 9 · Huella opcional | Conector al Biométrico STC (1:1), apagado por defecto | Con el simulador de SIFE (`biometrico_simulado.py`) |
+| 10 · API de integración | `GET /api/v1/integracion/certificados/{serie}/{verificar,estado,cadena}` con HMAC | Nunca expone llaves (no las tiene) |
+| 11 · Panel | Indicadores, búsqueda, historial | |
+| 12 · Producción | Rocky Linux 9 + Podman + Nginx + TLS, SELinux enforcing, respaldos, AC emisora en HSM | |
+
+## 8. Lo que se quitó del prompt original y por qué
+
+| Del prompt | Decisión | Por qué |
+|---|---|---|
+| OCR de INE y detección de documentos manipulados | Fuera | El verificador revisa en persona; el OCR no prueba autenticidad (el mismo prompt lo dice) |
+| Prueba de vida y rostro | Fuera | No hay proveedor; rostro sin prueba de vida se suplanta con una foto |
+| Redis + Celery | Fuera | No hay trabajo pesado; tabla de salida + comando, como los webhooks de SIFE |
+| Generar la llave en el servidor | Fuera | La llave nace en el navegador (L3) |
+| Argon2id + AES-GCM propio | Fuera | No es interoperable; PBES2 estándar (C4) |
+| ZIP cifrado con `.cer` + `.key` | Fuera | La `.key` ya va cifrada; un ZIP cifrado solo agrega otra contraseña que olvidar |
+| Verificación telefónica, notificaciones | Después | Hace falta SMTP / SMS institucional |
+
+## 9. Pendientes de otras áreas
+
+| # | Qué | Quién |
+|---|---|---|
+| I-1 | ¿El STC puede operar su propia AC con validez? Si no, LLAVE METRO queda como AC de pruebas o interna | Jurídico, Dirección, ADIP |
+| I-3 | Aviso de privacidad para usar la huella al verificar identidad | Transparencia, Jurídico |
+| I-4 | OID de política de certificación del STC | Jurídico / Informática |

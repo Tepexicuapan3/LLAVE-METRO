@@ -1,0 +1,12 @@
+# LLAVE METRO · backend. Mismas versiones que SIFE-STC donde se comparten.
+Django==5.2.19
+djangorestframework==3.18.3
+django-cors-headers==4.9.0
+drf-spectacular==0.30.0
+python-dotenv==1.2.4
+psycopg==3.3.9
+psycopg-binary==3.3.9
+pyotp==2.9.0
+httpx==0.28.1
+cryptography==50.0.2
+asn1crypto==1.5.1

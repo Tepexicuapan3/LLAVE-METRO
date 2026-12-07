@@ -1,0 +1,61 @@
+# LLAVE METRO · Trámite de firma electrónica del STC
+
+> **Entorno de PRUEBAS.** Certificados de laboratorio y datos ficticios: sin validez jurídica.
+
+Sistema para obtener la firma electrónica: la persona se registra, **su navegador** genera la llave privada
+(`{numero}.key`, cifrada con su contraseña), un oficial verifica su identidad y la AC emite su certificado
+(`{numero}.cer`). Con esos dos archivos firma en **SIFE-STC** (`D:\FIRMA-ELECTRONICA`), que la trata como una AC externa.
+
+```
+Titular (navegador) ──► frontend (React + TS + Tailwind · :5175) ──► backend (Django + DRF · :8500) ──► PostgreSQL
+                         genera .key y CSR aquí                        AC de laboratorio, OCSP, CRL
+                                                                            ▲
+                                                SIFE-STC (:8100) ───────────┘ consulta OCSP antes de cada firma
+```
+
+| Carpeta | Qué es |
+|---|---|
+| [`backend/`](backend/) | Django 5 + DRF |
+| [`frontend/`](frontend/) | React 18 + TypeScript + Vite + Tailwind |
+| [`docs/PLAN.md`](docs/PLAN.md) | Decisiones, contrato con SIFE, política criptográfica, modelo de datos y fases |
+
+## Levantar en desarrollo (Windows, PowerShell)
+
+Una vez:
+
+```powershell
+cd D:\LLAVE_METRO
+python -m venv venv
+.\venv\Scripts\python -m pip install -r requirements.txt
+Copy-Item backend\.env.example backend\.env      # y editarlo (sin POSTGRES_DB usa SQLite)
+cd backend; ..\venv\Scripts\python manage.py migrate; cd ..
+cd frontend; pnpm install; cd ..
+```
+
+Cada vez (dos terminales):
+
+```powershell
+# 1 · backend
+cd D:\LLAVE_METRO\backend; ..\venv\Scripts\python manage.py runserver 8500
+# 2 · portal
+cd D:\LLAVE_METRO\frontend; pnpm dev        # http://localhost:5175
+```
+
+## Comprobar
+
+```powershell
+cd D:\LLAVE_METRO\backend
+..\venv\Scripts\python manage.py check
+..\venv\Scripts\python manage.py test
+curl http://localhost:8500/api/salud/
+cd ..\frontend; pnpm exec tsc --noEmit
+```
+
+## Respaldo de la base de desarrollo (PostgreSQL)
+
+```powershell
+pg_dump -h localhost -U llave -F c -f D:\respaldos\llave_metro_$(Get-Date -Format yyyyMMdd).dump llave_metro
+pg_restore -h localhost -U llave -d llave_metro --clean --if-exists D:\respaldos\llave_metro_AAAAMMDD.dump
+```
+
+Puertos: backend **8500**, portal **5175** (no chocan con SIFE: 8100, 8300, 8400, 5174).
