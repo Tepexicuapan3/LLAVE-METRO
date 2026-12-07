@@ -3,15 +3,21 @@
 # Regla: el repo lleva CÓDIGO y PLANTILLAS. Secretos, datos de personas, llaves y bases van
 # fuera (D:\secretos-dev, D:\llave-datos o el gestor de secretos del servidor).
 # ==========================================================================================
+#
+# OJO: una carpeta SIN "/" al principio (p. ej. "expedientes/") coincide en CUALQUIER nivel, también con
+# una app de código (backend/apps/expedientes). Por eso las carpetas de datos van ANCLADAS a la raíz
+# ("/expedientes/") o a backend ("/backend/expedientes/"). Las extensiones (*.key, *.csv) sí aplican en todo
+# el árbol. La prueba apps/salud/tests.py:test_gitignore_no_oculta_codigo vigila que no se repita.
 
 # --- Secretos y configuración local -------------------------------------------------------
 .env
 .env.*
 !.env.example
 *.env
-secrets/
-secretos/
-secretos-dev/
+/secrets/
+/secretos/
+/secretos-dev/
+/backend/secretos/
 *.secret
 *.secrets
 # Archivos de secretos de Podman/compose (se montan desde fuera del repo)
@@ -51,21 +57,27 @@ index.txt.*
 serial
 serial.old
 # Tokens PKCS#11 / SoftHSM
-softhsm/
-tokens/
+/softhsm/
+/tokens/
 *.so.conf
 
 # --- Datos de personas (protección de datos personales) ------------------------------------
 # Identificaciones, fotos, evidencias biométricas, expedientes y exportaciones
-media/
-uploads/
-cargas/
-expedientes/
-evidencias/
+/media/
+/uploads/
+/cargas/
+/expedientes/
+/evidencias/
+/exportaciones/
+/backend/media/
+/backend/uploads/
+/backend/cargas/
+/backend/expedientes/
+/backend/evidencias/
+/backend/exportaciones/
 *.wsq
 *.ansi378
 *.iso19794
-exportaciones/
 *.xlsx
 *.csv
 !**/fixtures/**/*.csv
@@ -80,19 +92,21 @@ db.sqlite3-journal
 *.dump
 *.backup
 *.bak
-respaldos/
-backups/
-pgdata/
+/respaldos/
+/backups/
+/pgdata/
+/backend/respaldos/
 
 # --- Python / Django ----------------------------------------------------------------------
 venv/
 .venv/
-env/
+/env/
 __pycache__/
 *.py[cod]
 *.egg-info/
 .eggs/
-build/
+/build/
+/backend/build/
 pip-wheel-metadata/
 staticfiles/
 static_collected/
@@ -118,15 +132,16 @@ yarn-error.log*
 pnpm-debug.log*
 
 # --- Logs y temporales --------------------------------------------------------------------
-logs/
+/logs/
+/backend/logs/
 *.log
 *.tmp
 *.temp
 *.swp
 *.swo
 *~
-tmp/
-temp/
+/tmp/
+/temp/
 
 # --- Editores y sistema operativo ---------------------------------------------------------
 .idea/

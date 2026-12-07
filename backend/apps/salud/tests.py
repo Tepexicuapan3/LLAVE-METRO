@@ -25,6 +25,28 @@ class SaludTests(TestCase):
         self.assertEqual(r.status_code, 403)
 
 
+class RepositorioTests(TestCase):
+    def test_gitignore_no_oculta_codigo(self):
+        """Un patrón de carpeta sin anclar en .gitignore escondió una app entera (backend/apps/expedientes)."""
+        import shutil
+        import subprocess
+        from pathlib import Path
+
+        from django.conf import settings
+
+        repo = settings.BASE_DIR.parent
+        if not shutil.which("git") or not (repo / ".git").exists():
+            self.skipTest("Sin git o fuera del repositorio")
+        codigo = [str(p.relative_to(repo)) for carpeta in ("backend", "frontend/src")
+                  for p in (repo / carpeta).rglob("*")
+                  if p.suffix in {".py", ".ts", ".tsx"} and "node_modules" not in p.parts
+                  and "__pycache__" not in p.parts]
+        r = subprocess.run(["git", "check-ignore", "--stdin"], input="\n".join(codigo), capture_output=True,
+                           text=True, cwd=repo)
+        ignorados = [linea for linea in r.stdout.splitlines() if linea.strip()]
+        self.assertEqual(ignorados, [], f".gitignore oculta código: {ignorados}")
+
+
 class UsuarioTests(TestCase):
     def test_id_es_uuid(self):
         u = get_user_model().objects.create_user("titular1", password="Contrasena-de-prueba-1")
