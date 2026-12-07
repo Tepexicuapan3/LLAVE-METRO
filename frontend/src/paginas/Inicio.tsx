@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { ErrorApi } from '../api/cliente'
 import { cuentas } from '../api/cuentas'
 import { consultarSalud, type Salud } from '../api/salud'
+import { MiTramite } from '../componentes/MiTramite'
 import { Aviso, Boton, Campo, Marco, Tarjeta } from '../componentes/ui'
 import { useSesion } from '../sesion'
 
@@ -10,6 +11,7 @@ export function Inicio() {
   const { perfil } = useSesion()
   if (!perfil) return null
   const admin = perfil.roles.includes('ADMIN') && perfil.mfa
+  const revisa = perfil.mfa && perfil.roles.some((r) => ['VERIFICADOR', 'APROBADOR', 'AUDITOR'].includes(r))
 
   return (
     <Marco ancho="max-w-3xl">
@@ -29,16 +31,17 @@ export function Inicio() {
             <dd>{perfil.roles.join(', ') || '—'}</dd>
           </dl>
           {admin && (
-            <Link to="/personal" className="mt-4 inline-block text-sm underline">
+            <Link to="/personal" className="mt-4 block text-sm underline">
               Administrar personal y roles →
             </Link>
           )}
+          {revisa && (
+            <Link to="/expedientes" className="mt-2 block text-sm underline">
+              Bandeja de expedientes →
+            </Link>
+          )}
         </Tarjeta>
-        <Tarjeta titulo="Mi certificado">
-          <p className="text-sm text-slate-600">
-            Aquí vas a generar tu llave y solicitar tu certificado. Disponible en una fase próxima.
-          </p>
-        </Tarjeta>
+        <MiTramite />
         <CambiarContrasena />
         <EstadoSistema />
       </div>

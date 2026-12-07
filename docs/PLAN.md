@@ -76,7 +76,7 @@ El prompt pide 20 tablas. Con las decisiones L1 a L5 alcanzan **9**:
 | `Usuario` (UUID, roles en el mismo modelo) | users, user_profiles, roles, permissions |
 | `Expediente` (máquina de estados) | identity_cases, identity_verifications |
 | `EventoExpediente` | identity_case_events |
-| `VerificacionIdentidad` (presencial / huella: quién, cuándo, resultado; **sin** guardar INE ni imágenes) | identity_documents, biometric_verifications |
+| `VerificacionIdentidad` (presencial / huella: quién, cuándo, resultado; **sin** guardar INE ni imágenes). En la fase 3 la validación presencial vive en `EventoExpediente.datos`; la tabla propia llega con la huella (fase 9) | identity_documents, biometric_verifications |
 | `Consentimiento` (aviso de privacidad aceptado: versión y fecha) | biometric_consents |
 | `SolicitudCertificado` (CSR) | certificate_requests |
 | `Certificado` (serie, huella, estado, vigencia) | certificates, signing_credentials |
@@ -136,7 +136,7 @@ Cada fase se entrega funcionando, con pruebas y validada por el usuario antes de
 |---|---|---|
 | **1 · Base** ✅ | Repo, Django + DRF, React + TS + Vite + Tailwind, `Usuario` con UUID (desde el día 1: cambiarlo después obliga a rehacer la base), `/api/salud/`, `.env.example` | `manage.py check`, `manage.py test`, abrir :5175 y ver "Backend OK" |
 | **2 · Cuentas** ✅ | Registro del titular (con aviso de privacidad), login con sesión + CSRF, roles, TOTP para el personal, bloqueo tras fallos, cambio de contraseña, roles desde el panel, `crear_personal`, bitácora encadenada (adelantada de la fase 3) | Registro, login, rol sin permiso → 403 |
-| 3 · Expediente y bitácora | Máquina de estados con transiciones permitidas, eventos, bitácora encadenada | Transición prohibida → error; bitácora alterada → se detecta |
+| **3 · Expediente** ✅ | Máquina de estados como tabla (`expedientes/servicio.py: REGLAS`), eventos de solo inserción, un expediente abierto por titular, datos congelados fuera de REGISTRADO/PENDIENTE_DE_CORRECCION, validación presencial (tipo de identificación + vigente + foto + datos, sin guardar el número), suplantación que libera número y CURP, bandeja del personal y "Mi trámite" | Transición prohibida → error; quien valida no aprueba; nadie resuelve el propio |
 | 4 · AC de laboratorio | Raíz fuera de línea + emisora, `/pki/raiz.cer`, `/pki/ocsp`, `/pki/crl` (portar `ac_externa.py`) | OpenSSL verifica cadena, OCSP y CRL |
 | 5 · Llave en el navegador | `generarLlave.ts` (WebCrypto + `@peculiar/x509`), descarga `.key`, envía CSR, revisión de la CSR en el servidor | **OpenSSL y `cryptography` abren el `.key`**; contraseña mala falla |
 | 6 · Verificación y emisión | Bandejas del verificador y del aprobador, emisión, descarga de `.cer` + `emisora.cer` + `LEEME.txt` (sin contraseña) | Dos personas distintas; el mismo no puede hacer ambas |

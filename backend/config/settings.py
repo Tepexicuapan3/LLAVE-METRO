@@ -39,6 +39,7 @@ INSTALLED_APPS = [
     "corsheaders",
     "apps.auditoria",
     "apps.cuentas",
+    "apps.expedientes",
     "apps.salud",
 ]
 

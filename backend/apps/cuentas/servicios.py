@@ -52,6 +52,8 @@ def registrar_titular(*, numero_empleado: str, curp: str, nombre: str, apellido_
                                   version=settings.LLAVE["AVISO_VERSION"], ip=ip_de(request))
     registrar("usuario.registro", actor=f"usuario:{u.username}", objeto=u, request=request,
               datos={"roles": [TITULAR], "aviso_version": settings.LLAVE["AVISO_VERSION"]})
+    from apps.expedientes.servicio import abrir  # aquí: expedientes ya depende de cuentas
+    abrir(u, request)
     return u
 
 
