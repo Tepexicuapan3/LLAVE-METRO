@@ -1,0 +1,6 @@
+# Lo que corre en Linux (Rocky + Podman) va SIEMPRE con fin de línea LF: un .sh con CRLF falla con
+# "bad interpreter" y un Containerfile o una conf de Nginx pueden fallar de formas raras.
+*.sh text eol=lf
+deploy/** text eol=lf
+*.service text eol=lf
+*.timer text eol=lf

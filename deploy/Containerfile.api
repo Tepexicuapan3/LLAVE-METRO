@@ -1,0 +1,25 @@
+# LLAVE METRO · backend (Django + gunicorn). Se construye desde la RAÍZ del repo:
+#   podman-compose -f deploy/compose.yaml build
+FROM docker.io/library/python:3.12.8-slim-bookworm
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1
+
+# Usuario sin privilegios: el proceso nunca corre como root dentro del contenedor
+RUN useradd --create-home --uid 10001 llave
+
+WORKDIR /app
+COPY requirements.txt /tmp/requirements.txt
+RUN pip install -r /tmp/requirements.txt
+
+COPY backend/ /app/
+COPY deploy/entrypoint-api.sh /usr/local/bin/entrypoint-api.sh
+RUN chmod 0755 /usr/local/bin/entrypoint-api.sh \
+ && mkdir -p /var/www/static /var/lib/llave-metro/ac \
+ && chown -R llave:llave /var/www/static /var/lib/llave-metro
+
+USER llave
+EXPOSE 8000
+ENTRYPOINT ["/usr/local/bin/entrypoint-api.sh"]

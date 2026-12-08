@@ -1,0 +1,81 @@
+# LLAVE METRO · Nginx. ${LLAVE_DOMINIO} lo pone la imagen al arrancar (deploy/web.env).
+server_tokens off;
+
+upstream llave_api {
+    server api:8000;
+}
+
+# --- HTTP (80): solo la PKI pública; todo lo demás se redirige a HTTPS --------------------------------------
+# OCSP y CRL van por HTTP a propósito, como en toda AC: las respuestas ya van FIRMADAS por la AC, y quien valida
+# (SIFE, Adobe) no tiene que validar primero un certificado TLS para poder validar uno de firma.
+server {
+    listen 80;
+    server_name ${LLAVE_DOMINIO};
+
+    location /pki/ {
+        proxy_pass http://llave_api;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        client_max_body_size 64k;
+    }
+
+    location / {
+        return 301 https://$host$request_uri;
+    }
+}
+
+# --- HTTPS (443): portal, API y PKI -----------------------------------------------------------------------
+server {
+    listen 443 ssl;
+    http2 on;
+    server_name ${LLAVE_DOMINIO};
+
+    ssl_certificate     /etc/nginx/tls/fullchain.pem;
+    ssl_certificate_key /etc/nginx/tls/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_prefer_server_ciphers off;
+    ssl_session_cache shared:llave:10m;
+
+    add_header Strict-Transport-Security "max-age=31536000" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header X-Frame-Options "DENY" always;
+    add_header Referrer-Policy "same-origin" always;
+    # El portal no carga nada de otros sitios. 'unsafe-inline' solo en estilos (atributos style de React).
+    # data: en imágenes = el QR del TOTP, que se dibuja en el navegador.
+    add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'" always;
+
+    client_max_body_size 1m;
+
+    location /api/ {
+        proxy_pass http://llave_api;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+    }
+
+    location /pki/ {
+        proxy_pass http://llave_api;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+        client_max_body_size 64k;
+    }
+
+    location /admin/ {
+        proxy_pass http://llave_api;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+    }
+
+    location /static/ {
+        alias /usr/share/nginx/static/;
+        expires 7d;
+    }
+
+    location / {
+        root /usr/share/nginx/html;
+        try_files $uri /index.html;
+    }
+}

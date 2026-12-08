@@ -1,0 +1,78 @@
+# LLAVE METRO · producción en Rocky Linux 9 con Podman (rootless). Guía: deploy/README.md
+#   cd ~/LLAVE_METRO/deploy && podman-compose up -d
+# Los secretos viven en /etc/llave-metro/*.env (permisos 600), NUNCA en el repositorio ni en la imagen.
+name: llave-metro
+
+services:
+  db:
+    image: docker.io/library/postgres:16.6-alpine
+    container_name: llave-metro-db
+    env_file: /etc/llave-metro/db.env          # POSTGRES_DB, POSTGRES_USER, POSTGRES_PASSWORD
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks: [interna]                         # sin puertos publicados: solo la ve el backend
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+
+  api:
+    build:
+      context: ..
+      dockerfile: deploy/Containerfile.api
+    image: localhost/llave-metro-api:0.1.0
+    container_name: llave-metro-api
+    env_file: /etc/llave-metro/llave.env
+    environment:
+      POSTGRES_HOST: db
+      LLAVE_STATIC_ROOT: /var/www/static
+      LLAVE_AC_DATOS: /var/lib/llave-metro/ac
+    volumes:
+      - ac:/var/lib/llave-metro/ac              # llaves de la AC (cifradas) y su CRL: RESPALDARLO
+      - static:/var/www/static
+    networks: [interna, web]
+    depends_on: [db]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/salud/', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ..
+      dockerfile: deploy/Containerfile.web
+    image: localhost/llave-metro-web:0.1.0
+    container_name: llave-metro-web
+    env_file: /etc/llave-metro/web.env         # LLAVE_DOMINIO
+    ports:
+      - "80:80"                                 # /pki/ (OCSP, CRL) + redirección a HTTPS
+      - "443:443"
+    volumes:
+      - /etc/llave-metro/tls:/etc/nginx/tls:ro,Z  # fullchain.pem y privkey.pem del dominio
+      - static:/usr/share/nginx/static:ro
+    networks: [web]
+    depends_on: [api]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+    name: llave-metro-pgdata
+  ac:
+    name: llave-metro-ac
+  static:
+    name: llave-metro-static
+
+networks:
+  web: {}
+  interna:
+    internal: true                              # sin salida a Internet: base y backend

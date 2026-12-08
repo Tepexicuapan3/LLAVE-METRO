@@ -1,0 +1,19 @@
+# Servicio de USUARIO (rootless): arranca LLAVE METRO al encender el servidor.
+#   cp deploy/systemd/*.service deploy/systemd/*.timer ~/.config/systemd/user/
+#   systemctl --user daemon-reload && systemctl --user enable --now llave-metro.service
+#   sudo loginctl enable-linger <usuario>      ← sin esto, se detiene al cerrar la sesión SSH
+[Unit]
+Description=LLAVE METRO (podman-compose)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=%h/LLAVE_METRO/deploy
+ExecStart=/usr/bin/podman-compose up -d
+ExecStop=/usr/bin/podman-compose down
+TimeoutStartSec=300
+
+[Install]
+WantedBy=default.target

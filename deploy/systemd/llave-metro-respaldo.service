@@ -1,0 +1,8 @@
+[Unit]
+Description=Respaldo cifrado de LLAVE METRO (base + AC)
+
+[Service]
+Type=oneshot
+Environment=CLAVE_RESPALDO=/etc/llave-metro/respaldo.clave
+Environment=DESTINO=%h/respaldos/llave-metro
+ExecStart=%h/LLAVE_METRO/deploy/respaldar.sh

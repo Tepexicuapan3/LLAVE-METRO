@@ -1,0 +1,15 @@
+# LLAVE METRO · Nginx con el portal ya compilado. Se construye desde la RAÍZ del repo.
+# Etapa 1: compilar el portal (React + Vite)
+FROM docker.io/library/node:24.13.0-alpine AS portal
+WORKDIR /src
+RUN corepack enable && corepack prepare pnpm@11.13.1 --activate
+COPY frontend/package.json frontend/pnpm-lock.yaml frontend/pnpm-workspace.yaml ./
+RUN pnpm install --frozen-lockfile
+COPY frontend/ ./
+RUN pnpm build
+
+# Etapa 2: Nginx sirve el portal y hace de proxy hacia el backend
+FROM docker.io/library/nginx:1.27.3-alpine
+COPY --from=portal /src/dist /usr/share/nginx/html
+# La imagen oficial sustituye ${LLAVE_DOMINIO} al arrancar (solo las variables definidas: $host, $uri… quedan intactas)
+COPY deploy/nginx.conf.template /etc/nginx/templates/default.conf.template

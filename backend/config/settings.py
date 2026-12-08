@@ -96,6 +96,8 @@ TIME_ZONE = "America/Mexico_City"
 USE_I18N = True
 USE_TZ = True
 STATIC_URL = "static/"
+# Producción: `collectstatic` deja aquí los estilos del /admin y Nginx los sirve (deploy/nginx.conf.template)
+STATIC_ROOT = os.getenv("LLAVE_STATIC_ROOT") or BASE_DIR / "staticfiles"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # El portal llega por el proxy de Vite (mismo origen); CORS solo para casos explícitos.
