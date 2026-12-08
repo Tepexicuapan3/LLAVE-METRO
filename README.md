@@ -28,7 +28,7 @@ Una vez:
 ```powershell
 cd D:\LLAVE_METRO
 python -m venv venv
-.\venv\Scripts\python -m pip install -r requirements.txt
+.\venv\Scripts\python -m pip install -r backend\requirements.txt
 Copy-Item backend\.env.example backend\.env      # y editarlo (sin POSTGRES_DB usa SQLite)
 cd backend; ..\venv\Scripts\python manage.py migrate
 # Primer administrador (pide la contraseña; el TOTP se configura al entrar por primera vez)

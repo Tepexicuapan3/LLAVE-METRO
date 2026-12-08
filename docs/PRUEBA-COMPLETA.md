@@ -63,7 +63,7 @@ SIFE_RAICES_EXTERNAS=D:\secretos-dev\raices\llave-metro-raiz.cer
 # LLAVE METRO
 cd D:\LLAVE_METRO
 python -m venv venv
-.\venv\Scripts\pip install -r requirements.txt
+.\venv\Scripts\pip install -r backend\requirements.txt
 cd backend
 ..\venv\Scripts\python manage.py migrate
 ..\venv\Scripts\python manage.py datos_demo          # personal: 90001 ADMIN, 90002 verificador, 90003 aprobador
