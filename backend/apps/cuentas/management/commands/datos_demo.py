@@ -29,8 +29,8 @@ class Command(BaseCommand):
     help = "SOLO PRUEBAS: cuentas del personal (admin, verificador, aprobador, auditor) con TOTP ya configurado"
 
     def handle(self, *args, **options):
-        if settings.LLAVE["ENTORNO"] != "PRUEBAS":
-            raise CommandError("datos_demo solo existe en LLAVE_ENTORNO=PRUEBAS")
+        if settings.LLAVE["ENTORNO"] != "PRUEBAS" or not settings.LLAVE["HERRAMIENTAS_PRUEBA"]:
+            raise CommandError("datos_demo solo existe en una PC de desarrollo (LLAVE_ENTORNO=PRUEBAS y DJANGO_DEBUG=1)")
         self.stdout.write(f"\n{'Número':<8}{'Rol':<13}Nombre")
         for numero, nombre, apellido, rol in PERSONAL:
             u, creado = Usuario.objects.get_or_create(

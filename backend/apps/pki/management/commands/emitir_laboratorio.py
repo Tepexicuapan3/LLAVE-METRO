@@ -25,8 +25,8 @@ class Command(BaseCommand):
         parser.add_argument("--dias", type=int, default=None)
 
     def handle(self, *args, **o):
-        if settings.LLAVE["ENTORNO"] != "PRUEBAS":
-            raise CommandError("Solo en PRUEBAS: en producción se emite únicamente desde un expediente APROBADO")
+        if settings.LLAVE["ENTORNO"] != "PRUEBAS" or not settings.LLAVE["HERRAMIENTAS_PRUEBA"]:
+            raise CommandError("Solo en una PC de desarrollo (PRUEBAS y DJANGO_DEBUG=1): en el servidor se emite únicamente desde un expediente APROBADO")
         u = Usuario.objects.filter(username=o["numero_empleado"]).first()
         if u is None:
             raise CommandError("No existe ese usuario")

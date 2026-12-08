@@ -350,15 +350,20 @@ class DatosDemoTests(Base):
         r = self.client.post("/api/cuentas/totp/verificar/", {"codigo": codigo_cmd}, content_type="application/json")
         self.assertEqual(r.status_code, 200, r.content)
 
-    def test_fuera_de_pruebas_no_existen(self):
+    def test_en_el_servidor_no_existen(self):
+        """El servidor del piloto es PRUEBAS (AC de laboratorio) pero con DJANGO_DEBUG=0: sin herramientas."""
         from django.conf import settings
         from django.core.management.base import CommandError
         from django.test import override_settings
 
-        with override_settings(LLAVE={**settings.LLAVE, "ENTORNO": "PRODUCCION"}):
-            for comando in (("datos_demo",), ("codigo_totp", "90002")):
-                with self.subTest(comando[0]), self.assertRaises(CommandError):
+        servidor = {**settings.LLAVE, "ENTORNO": "PRUEBAS", "HERRAMIENTAS_PRUEBA": False}
+        with override_settings(LLAVE=servidor):
+            for comando in (("datos_demo",), ("codigo_totp", "90002"),
+                            ("emitir_laboratorio", "90002", "--csr", "x.csr", "--salida", "x.cer")):
+                with self.subTest(comando[0]), self.assertRaises(CommandError) as e:
                     call_command(*comando, stdout=io.StringIO())
+                self.assertIn("DJANGO_DEBUG=1", str(e.exception))
+        self.assertFalse(Usuario.objects.filter(username="90001").exists())  # no creó nada
 
 
 class ComandoYBitacoraTests(Base):

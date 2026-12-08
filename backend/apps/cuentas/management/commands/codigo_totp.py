@@ -16,8 +16,8 @@ class Command(BaseCommand):
         parser.add_argument("numero_empleado")
 
     def handle(self, *args, numero_empleado, **options):
-        if settings.LLAVE["ENTORNO"] != "PRUEBAS":
-            raise CommandError("codigo_totp solo existe en LLAVE_ENTORNO=PRUEBAS")
+        if settings.LLAVE["ENTORNO"] != "PRUEBAS" or not settings.LLAVE["HERRAMIENTAS_PRUEBA"]:
+            raise CommandError("codigo_totp solo existe en una PC de desarrollo (LLAVE_ENTORNO=PRUEBAS y DJANGO_DEBUG=1)")
         import pyotp
 
         u = Usuario.objects.filter(username=numero_empleado).first()

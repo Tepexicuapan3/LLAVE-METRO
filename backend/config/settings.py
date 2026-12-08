@@ -149,6 +149,11 @@ SPECTACULAR_SETTINGS = {
 # --- LLAVE METRO ---------------------------------------------------------------------------------
 LLAVE = {
     "ENTORNO": ENTORNO,
+    # Herramientas de PRUEBA (datos_demo, codigo_totp, emitir_laboratorio): solo en una PC de desarrollo. El servidor
+    # del piloto también es PRUEBAS (AC de laboratorio), pero con DJANGO_DEBUG=0: ahí NO existen. codigo_totp en el
+    # servidor saltaría el segundo factor, y datos_demo crearía administradores con una contraseña publicada.
+    # Se calcula aquí (no con settings.DEBUG al usarla) porque el test runner de Django fuerza DEBUG=False.
+    "HERRAMIENTAS_PRUEBA": DEBUG,  # los comandos exigen ADEMÁS ENTORNO=PRUEBAS, revisado al usarlos
     "VERSION": "0.1.0",
     # URL con la que OTROS (SIFE, OpenSSL, Adobe) llegan a este backend. Queda GRABADA en cada certificado
     # emitido (OCSP y CRL): se elige una vez y no se cambia.
