@@ -11,12 +11,25 @@ Transparencia: por completar.)*
 - Número de empleado, nombre(s) y apellidos.
 - CURP.
 - Correo electrónico y, opcionalmente, teléfono.
-- El tipo de identificación oficial presentada en persona y el resultado de su revisión. **No** se guardan el número
-  ni imágenes de la identificación.
+- De la identificación oficial presentada en persona: su tipo, el año de vigencia, los **últimos 4 caracteres** del
+  folio y, si se escanea, una huella digital (SHA-256) del escaneo calculada en el equipo del verificador. **No** se
+  guardan el número completo ni imágenes de la identificación.
 - Registros de acceso y de operaciones (fecha, hora, dirección IP) para la seguridad del sistema.
 
-**No** se recaban datos biométricos en esta versión. *(Si se activa la verificación con huella, este aviso debe
-actualizarse antes.)*
+### Datos biométricos (datos personales SENSIBLES)
+
+Con tu **consentimiento expreso**, que das desde tu cuenta antes de acudir con el verificador:
+
+- **Qué:** plantillas de tus huellas dactilares y/o de tu iris (y, solo como apoyo visual, de tu rostro). Se guarda
+  la **plantilla** matemática que usa el comparador, **cifrada**; **no** se guardan fotografías ni imágenes.
+- **Para qué, únicamente:** comprobar que eres tú en la ventanilla antes de generar tu firma electrónica, y en
+  trámites posteriores (reposición o revocación presencial). No se usan para control de asistencia ni para ninguna
+  otra finalidad.
+- **Quién:** el verificador las registra con tu identificación en la mano; el oficial de emisión (otra persona) las
+  compara. Nadie puede descargarlas.
+- **Tu biometría NO es tu llave:** solo autoriza que se genere. Tu firma la protege la contraseña que solo tú conoces.
+- Si no das este consentimiento, no es posible emitir tu firma en ventanilla.
+  *(Alternativa sin biometría y plazo de conservación: por definir con Transparencia y Jurídico.)*
 
 ## Finalidad
 

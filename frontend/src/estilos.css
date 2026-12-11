@@ -1,1 +1,223 @@
 @import "tailwindcss";
+
+/*
+ * Sistema de diseño de LLAVE METRO.
+ * Tokens con nombre (marca, tinta, andén, riel) en lugar de grises sueltos: generan utilidades
+ * como bg-marca, text-tinta-2, border-riel. Los colores de estado (ok, error, alerta, info) son solo para estados.
+ */
+@theme {
+  --color-marca: #e2580f;
+  --color-marca-oscura: #b8460a;
+  --color-marca-suave: #fdebe0;
+  --color-tinta: #13203a;
+  --color-tinta-2: #4a5873;
+  --color-anden: #f3f5f8;
+  --color-placa: #ffffff;
+  --color-riel: #dde2ea;
+  --color-tunel: #13203a;
+
+  --color-ok: #1d7a46;
+  --color-ok-fondo: #e3f4ea;
+  --color-error: #b42318;
+  --color-error-fondo: #fde8e6;
+  --color-alerta: #9a5b00;
+  --color-alerta-fondo: #fff2d6;
+  --color-info: #23508f;
+  --color-info-fondo: #e6eefa;
+
+  --font-display: "Archivo", "Arial Narrow", system-ui, sans-serif;
+  --font-sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+
+  --radius-control: 6px;
+  --radius-tarjeta: 10px;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    color: var(--color-tinta);
+    background: var(--color-anden);
+  }
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    font-stretch: 82%;
+    text-wrap: balance;
+  }
+  :focus-visible {
+    outline: 3px solid color-mix(in srgb, var(--color-marca) 45%, transparent);
+    outline-offset: 2px;
+  }
+}
+
+/* ---------- Escáner biométrico ----------
+ * La pantalla del lector es siempre oscura (es un dispositivo), por eso usa su propia paleta.
+ * Estados: reposo · leyendo · coincide · no_coincide (data-estado). Cada modalidad tiene su coreografía.
+ * --i (inline) escalona minucias, bits y puntos faciales.
+ */
+.escaner {
+  --esc-fondo: #0b1322;
+  --esc-base: #2c3a55;
+  --esc-luz: #f0752f;
+  --esc-tinta: #c9d2e3;
+  --esc-ciclo: 1.6s;
+  margin: 0;
+  border-radius: var(--radius-tarjeta);
+  background: radial-gradient(circle at 50% 40%, #16223a, var(--esc-fondo) 70%);
+  padding: 10px 10px 8px;
+  color: var(--esc-tinta);
+}
+.escaner[data-estado="coincide"] { --esc-luz: #5fcf8e }
+.escaner[data-estado="no_coincide"] { --esc-luz: #f3867c }
+.escaner svg { display: block; width: 100%; height: auto; overflow: visible }
+.escaner[data-estado="no_coincide"] svg { animation: rechazo 0.45s }
+.escaner svg * { transform-box: fill-box }
+
+.escaner__crestas path { fill: none; stroke-width: 1.75; stroke-linecap: round }
+.escaner__malla line { stroke-width: 0.6 }
+.escaner__base { stroke: var(--esc-base) }
+.escaner__crestas.escaner__base { stroke: #3d4c69 }
+.escaner__luz { stroke: var(--esc-luz); transition: stroke 0.3s }
+
+/* Revelado de arriba hacia abajo (rostro), acompañado de la barra */
+.escaner__revelado { transform-origin: top; transform: scaleY(0); transition: transform 0.5s ease-out }
+.escaner[data-estado="leyendo"] .escaner__revelado { animation: revelar var(--esc-ciclo) ease-in-out infinite alternate }
+.escaner[data-estado="coincide"] .escaner__revelado,
+.escaner[data-estado="no_coincide"] .escaner__revelado { transform: scaleY(1) }
+.escaner__barra { fill: var(--esc-luz); opacity: 0; filter: drop-shadow(0 0 4px var(--esc-luz)) }
+.escaner[data-modalidad="FACE"][data-estado="leyendo"] .escaner__barra { opacity: 1; animation: barrer var(--esc-ciclo) ease-in-out infinite alternate }
+
+.escaner__esquinas path { fill: none; stroke: var(--esc-luz); stroke-width: 2.5; stroke-linecap: round; transition: stroke 0.3s }
+.escaner[data-estado="reposo"] .escaner__esquinas { animation: respirar 2.8s ease-in-out infinite }
+.escaner[data-estado="leyendo"] .escaner__esquinas { transform-origin: center; animation: enfocar 0.6s ease-out both }
+
+/* Marcas finales (minucias, puntos faciales, IrisCode) */
+.escaner__marcas > * { opacity: 0; transition: opacity 0.25s calc(var(--i, 0) * 45ms) }
+.escaner[data-estado="coincide"] .escaner__marcas > *,
+.escaner[data-estado="no_coincide"] .escaner__marcas > * { opacity: 1 }
+.escaner__marcas circle, .escaner__marcas rect { fill: none; stroke: var(--esc-luz); stroke-width: 1.3; transition: stroke 0.3s }
+.escaner__marcas path { stroke: var(--esc-luz); stroke-width: 1.3 }
+
+/* ===== Huella: el contacto crece desde el núcleo y el dedo "presiona" ===== */
+.escaner__contacto { transform-origin: center; transform: scale(0); transition: transform 0.5s ease-out }
+.escaner[data-estado="leyendo"] .escaner__contacto { animation: contacto var(--esc-ciclo) cubic-bezier(.3,.6,.4,1) infinite alternate }
+.escaner[data-estado="coincide"] .escaner__contacto,
+.escaner[data-estado="no_coincide"] .escaner__contacto { transform: scale(1) }
+.escaner__dedo { transform-origin: center }
+.escaner[data-modalidad="FINGERPRINT"][data-estado="leyendo"] .escaner__dedo { animation: presionar var(--esc-ciclo) ease-in-out infinite alternate }
+.escaner[data-modalidad="FINGERPRINT"][data-estado="reposo"] .escaner__crestas.escaner__base { animation: latido 3.2s ease-in-out infinite }
+/* Grafo de minucias: se traza después de que aparecen los puntos */
+.escaner__grafo path { fill: none; stroke: var(--esc-luz); stroke-width: 0.8; opacity: 0.7; stroke-dasharray: 1; stroke-dashoffset: 1;
+  transition: stroke-dashoffset 0.4s calc(0.6s + var(--i, 0) * 35ms), stroke 0.3s }
+.escaner[data-estado="coincide"] .escaner__grafo path { stroke-dashoffset: 0 }
+
+/* ===== Iris: hipo pupilar, parpadeo, destello NIR y reflejo pupilar ===== */
+.escaner__pupila { transform-origin: center; animation: hipo 4s ease-in-out infinite; transition: transform 0.4s }
+.escaner[data-estado="leyendo"] .escaner__pupila { animation: reflejo 0.9s ease-out forwards }
+.escaner[data-estado="coincide"] .escaner__pupila,
+.escaner[data-estado="no_coincide"] .escaner__pupila { animation: none; transform: scale(0.78) }
+.escaner[data-estado="leyendo"] .escaner__nir { animation: destello 0.9s ease-out }
+.escaner__parpado { transform-origin: top; transform: scaleY(0) }
+.escaner[data-estado="reposo"] .escaner__parpado { animation: parpadear 6s ease-in-out infinite 1.5s }
+.escaner__contorno { stroke: #8a8a8a; stroke-width: 1 }
+.escaner__seg > * { fill: none; stroke: var(--esc-luz); stroke-width: 1.4; stroke-dasharray: 1; stroke-dashoffset: 1; transition: stroke-dashoffset 0.6s, stroke 0.3s }
+.escaner[data-estado="leyendo"] .escaner__seg > * { animation: trazar-via 1.2s ease-out 0.5s forwards }
+.escaner[data-estado="coincide"] .escaner__seg > *,
+.escaner[data-estado="no_coincide"] .escaner__seg > * { stroke-dashoffset: 0 }
+.escaner[data-estado="coincide"] .escaner__seg-pupila,
+.escaner[data-estado="no_coincide"] .escaner__seg-pupila { transform-origin: center; transform: scale(0.8) }
+.escaner__anillo {
+  fill: none; stroke: var(--esc-luz); stroke-width: 2; stroke-dasharray: 40 250; stroke-linecap: round;
+  transform-origin: center; opacity: 0.45; animation: girar 8s linear infinite;
+}
+.escaner[data-estado="leyendo"] .escaner__anillo { opacity: 1; animation-duration: 1.1s }
+.escaner[data-estado="coincide"] .escaner__anillo,
+.escaner[data-estado="no_coincide"] .escaner__anillo { stroke-dasharray: none; opacity: 0.8; animation: none }
+/* IrisCode: se calcula columna por columna */
+.escaner__codigo rect { fill: var(--esc-luz); stroke: none }
+.escaner[data-estado="leyendo"] .escaner__codigo > * { animation: bit 0.3s calc(1s + var(--i) * 40ms) both }
+.escaner[data-estado="coincide"] .escaner__codigo > *,
+.escaner[data-estado="no_coincide"] .escaner__codigo > * { transition-delay: 0s }
+
+/* ===== Rostro: la cabeza se mece, puntos por rasgo y prueba de vida ===== */
+.escaner__cabeza { transform-origin: center }
+.escaner[data-estado="reposo"] .escaner__cabeza { animation: mecer 5s ease-in-out infinite }
+.escaner__puntos circle { fill: var(--esc-luz); stroke: none }
+.escaner[data-estado="leyendo"] .escaner__puntos > * { opacity: 1 }
+.escaner[data-estado="leyendo"] .escaner__puntos circle { animation: aparecer-punto 0.25s calc(var(--i) * 18ms) both }
+.escaner__ojo { transform-origin: center }
+.escaner[data-estado="leyendo"] .escaner__ojo { animation: parpadeo-vida var(--esc-ciclo) ease-in-out 1.3s infinite }
+
+.escaner__pie {
+  display: flex; justify-content: space-between; gap: 0.75rem; margin-top: 6px;
+  font: 500 0.7rem/1.2 var(--font-mono);
+}
+.escaner__modalidad { color: #7f8ba3; text-transform: uppercase; letter-spacing: 0.06em }
+.escaner__texto { color: var(--esc-luz); text-align: right; transition: color 0.3s }
+
+/* Cambio de modalidad en el login: entra con un barrido suave */
+.escaner--entra svg { animation: entrar-modalidad 0.6s ease-out both }
+
+@keyframes revelar { from { transform: scaleY(0) } to { transform: scaleY(1) } }
+@keyframes barrer { from { transform: translateY(0) } to { transform: translateY(198px) } }
+@keyframes respirar { 50% { opacity: 0.45 } }
+@keyframes enfocar { from { transform: scale(1.08); opacity: 0.4 } }
+@keyframes girar { to { transform: rotate(360deg) } }
+@keyframes contacto { from { transform: scale(0.05) } to { transform: scale(1) } }
+@keyframes presionar { from { transform: scale(1) } to { transform: scale(0.965) } }
+@keyframes latido { 50% { stroke: #4a5a7a } }
+@keyframes hipo { 0%, 100% { transform: scale(1) } 30% { transform: scale(1.06) } 65% { transform: scale(0.94) } }
+@keyframes reflejo { 0% { transform: scale(1.05) } 100% { transform: scale(0.78) } }
+@keyframes destello { 0% { filter: brightness(1) } 12% { filter: brightness(1.9) } 100% { filter: brightness(1) } }
+@keyframes parpadear { 0%, 90%, 100% { transform: scaleY(0) } 94% { transform: scaleY(1) } }
+@keyframes bit { from { opacity: 0 } to { opacity: 1 } }
+@keyframes mecer { 0%, 100% { transform: translateX(0) scaleX(1) } 30% { transform: translateX(-3px) scaleX(0.97) } 70% { transform: translateX(3px) scaleX(0.97) } }
+@keyframes aparecer-punto { from { opacity: 0; transform: scale(2.5) } to { opacity: 1; transform: scale(1) } }
+@keyframes parpadeo-vida { 0%, 40%, 60%, 100% { transform: scaleY(1) } 50% { transform: scaleY(0.15) } }
+@keyframes entrar-modalidad { from { opacity: 0; clip-path: inset(0 0 100% 0) } to { opacity: 1; clip-path: inset(0 0 0 0) } }
+@keyframes rechazo {
+  0%, 100% { transform: translateX(0) }
+  25% { transform: translateX(-6px) }
+  50% { transform: translateX(5px) }
+  75% { transform: translateX(-2px) }
+}
+
+/* Panel de marca del login: líneas que cruzan el túnel */
+.panel-tunel {
+  background:
+    radial-gradient(circle at 20% 110%, color-mix(in srgb, var(--color-marca) 35%, transparent), transparent 55%),
+    var(--color-tunel);
+}
+.panel-tunel__via {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: trazar-via 1.6s cubic-bezier(0.5, 0, 0.3, 1) forwards;
+}
+@keyframes trazar-via {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes aparecer {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+.aparecer {
+  animation: aparecer 0.35s ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

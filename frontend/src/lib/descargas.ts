@@ -11,6 +11,43 @@ export function guardar(nombre: string, contenido: Uint8Array | string, tipo: st
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
+type VentanaConSelector = Window & {
+  showSaveFilePicker?: (o: { suggestedName: string; types?: { description: string; accept: Record<string, string[]> }[] })
+    => Promise<{ createWritable: () => Promise<{ write: (d: Blob) => Promise<void>; close: () => Promise<void> }> }>
+}
+
+/**
+ * Ventanilla: pide DÓNDE guardar (la memoria USB) con el selector de Edge/Chrome. Sin selector (otro navegador),
+ * cae a la descarga normal. Devuelve false si la persona canceló el selector.
+ */
+export async function guardarEnUsb(nombre: string, contenido: Uint8Array | string, tipo: string): Promise<boolean> {
+  const w = window as VentanaConSelector
+  if (!w.showSaveFilePicker) {
+    guardar(nombre, contenido, tipo)
+    return true
+  }
+  const extension = nombre.slice(nombre.lastIndexOf('.'))
+  try {
+    const archivo = await w.showSaveFilePicker({
+      suggestedName: nombre,
+      types: [{ description: nombre, accept: { [tipo.split(';')[0]]: [extension] } }],
+    })
+    const escritor = await archivo.createWritable()
+    await escritor.write(new Blob([typeof contenido === 'string' ? contenido : contenido.slice()], { type: tipo }))
+    await escritor.close()
+    return true
+  } catch (e) {
+    if (e instanceof DOMException && e.name === 'AbortError') return false
+    throw e
+  }
+}
+
+/** SHA-256 en hexadecimal de un archivo, calculado aquí: el archivo no sale del navegador. */
+export async function sha256Hex(archivo: Blob): Promise<string> {
+  const digesto = await crypto.subtle.digest('SHA-256', await archivo.arrayBuffer())
+  return [...new Uint8Array(digesto)].map((b) => b.toString(16).padStart(2, '0')).join('')
+}
+
 /** Instrucciones que acompañan a los archivos. NUNCA lleva la contraseña. */
 export function leeme(numero: string, serie: string, vigenteHasta: string): string {
   return `LLAVE METRO - Tu firma electrónica (ENTORNO DE PRUEBAS: sin validez jurídica)

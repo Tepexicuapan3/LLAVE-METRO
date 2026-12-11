@@ -71,7 +71,7 @@ export function GenerarFirma({ numero, alEmitir }: { numero: string; alEmitir: (
         <div className="flex gap-2">
           <Boton>Reintentar</Boton>
           <button type="button" onClick={() => guardar(`${numero}.key`, paso.firma.llave, 'application/pkcs8')}
-            className="w-full rounded-md border border-slate-300 text-sm">Descargar el .key otra vez</button>
+            className="w-full rounded-control border border-riel bg-placa py-2.5 text-sm font-semibold hover:border-tinta-2">Descargar el .key otra vez</button>
         </div>
       </form>
     )
@@ -90,7 +90,7 @@ export function GenerarFirma({ numero, alEmitir }: { numero: string; alEmitir: (
   return (
     <form onSubmit={generar}>
       {error && <Aviso>{error}</Aviso>}
-      <p className="mb-3 text-sm text-slate-700">
+      <p className="mb-3 text-sm text-tinta-2">
         Tu llave se genera <strong>en este equipo</strong>. Elige una contraseña para protegerla: no se envía a ningún
         lado y nadie la puede recuperar.
       </p>
@@ -101,8 +101,8 @@ export function GenerarFirma({ numero, alEmitir }: { numero: string; alEmitir: (
       {contrasena && (
         <ul className="mb-3 text-xs">
           {problemas.length === 0
-            ? <li className="text-green-700">✔ La contraseña cumple las reglas</li>
-            : problemas.map((p) => <li key={p} className="text-amber-800">• {p}</li>)}
+            ? <li className="text-ok">✔ La contraseña cumple las reglas</li>
+            : problemas.map((p) => <li key={p} className="text-alerta">• {p}</li>)}
         </ul>
       )}
       <Campo etiqueta="Contraseña de tu CUENTA (para confirmar que eres tú)" name="cuenta" type="password" required

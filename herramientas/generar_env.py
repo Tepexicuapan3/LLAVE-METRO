@@ -76,7 +76,7 @@ CSRF_ORIGINS=http://localhost:5175
 LLAVE_SESION_MINUTOS=30
 LLAVE_PROXIES=0
 LLAVE_TOTP_EMISOR=LLAVE METRO (pruebas)
-LLAVE_AVISO_VERSION=2026.1-PRUEBAS
+LLAVE_AVISO_VERSION=2026.2-PRUEBAS
 """
     DESTINO.write_text(contenido, encoding="utf-8")
     print(f"Listo: {DESTINO}  (secretos al azar; no se mostraron)")

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { ErrorApi } from '../api/cliente'
 import { EXPLICACION, expedientes, type CambiosDatos, type DatosTitular, type MiExpediente } from '../api/expedientes'
+import { biometria } from '../api/biometria'
 import { Insignia, LineaDeTiempo } from './Expediente'
 import { GenerarFirma } from './GenerarFirma'
 import { MisCertificados } from './MisCertificados'
@@ -42,7 +43,7 @@ export function MiTramite() {
       {error && <Aviso>{error}</Aviso>}
       {!exp && (
         <>
-          <p className="mb-4 text-sm text-slate-600">Todavía no tienes un trámite para obtener tu certificado.</p>
+          <p className="mb-4 text-sm text-tinta-2">Todavía no tienes un trámite para obtener tu certificado.</p>
           <Boton disabled={ocupado} onClick={() => void hacer(expedientes.abrir)}>Iniciar trámite</Boton>
         </>
       )}
@@ -50,9 +51,9 @@ export function MiTramite() {
         <>
           <div className="mb-3 flex items-center justify-between">
             <Insignia estado={exp.estado} texto={exp.estado_texto} />
-            <span className="text-xs text-slate-500">desde {new Date(exp.creado).toLocaleDateString('es-MX')}</span>
+            <span className="text-xs text-tinta-2">desde {new Date(exp.creado).toLocaleDateString('es-MX')}</span>
           </div>
-          <p className="mb-3 text-sm text-slate-700">{EXPLICACION[exp.estado]}</p>
+          <p className="mb-3 text-sm text-tinta-2">{EXPLICACION[exp.estado]}</p>
           {exp.motivo && (
             <Aviso tipo={exp.estado === 'RECHAZADO' ? 'error' : 'info'}>
               <strong>Motivo:</strong> {exp.motivo}
@@ -72,8 +73,18 @@ export function MiTramite() {
               }}
             />
           )}
-          {exp.estado === 'APROBADO' && (
-            <div className="mb-4 rounded-md border border-green-200 p-3">
+          {mio.emision_presencial && !mio.consentimiento_biometrico
+            && ['REGISTRADO', 'EN_REVISION', 'PENDIENTE_DE_CORRECCION'].includes(exp.estado) && (
+            <ConsentimientoBiometrico alAceptar={() => void hacer(biometria.consentir)} ocupado={ocupado} />
+          )}
+          {exp.estado === 'APROBADO' && mio.emision_presencial && (
+            <Aviso tipo="ok">
+              Lleva tu identificación oficial y una memoria USB a la ventanilla. Ahí comprobamos tu huella y TÚ eliges
+              la contraseña de tu llave: nadie más la conoce.
+            </Aviso>
+          )}
+          {exp.estado === 'APROBADO' && !mio.emision_presencial && (
+            <div className="mb-4 rounded-control border border-ok/40 p-3">
               <h3 className="mb-2 font-medium">Generar mi firma</h3>
               <GenerarFirma numero={exp.titular.numero_empleado} alEmitir={cargar} />
             </div>
@@ -93,7 +104,7 @@ export function MiTramite() {
           )}
           {exp.eventos && exp.eventos.length > 0 && (
             <details className="mt-4">
-              <summary className="cursor-pointer text-sm text-slate-600">Historial</summary>
+              <summary className="cursor-pointer text-sm text-tinta-2">Historial</summary>
               <div className="mt-3">
                 <LineaDeTiempo eventos={exp.eventos} />
               </div>
@@ -102,6 +113,28 @@ export function MiTramite() {
         </>
       )}
     </Tarjeta>
+  )
+}
+
+/** Consentimiento EXPRESO para datos sensibles: lo da el titular, desde su cuenta, antes de ir con el verificador. */
+function ConsentimientoBiometrico({ alAceptar, ocupado }: { alAceptar: () => void; ocupado: boolean }) {
+  const [acepto, setAcepto] = useState(false)
+  return (
+    <div className="mb-4 rounded-control border border-alerta/40 bg-alerta-fondo p-3 text-sm">
+      <h3 className="mb-2 font-medium">Tus datos biométricos</h3>
+      <p className="mb-2">
+        El verificador registrará tu huella o tu iris para comprobar en la ventanilla que eres tú. Se guarda una
+        plantilla cifrada, nunca una imagen, y solo sirve para tu firma electrónica. Tu huella NO es tu llave.
+      </p>
+      <a href="/aviso-privacidad" target="_blank" rel="noreferrer" className="mb-2 block underline">
+        Leer el aviso de privacidad (sección «Datos biométricos»)
+      </a>
+      <label className="mb-3 flex items-start gap-2">
+        <input type="checkbox" checked={acepto} onChange={(e) => setAcepto(e.target.checked)} className="mt-1" />
+        Acepto expresamente el tratamiento de mis datos biométricos para la emisión de mi firma electrónica.
+      </label>
+      <Boton disabled={!acepto || ocupado} onClick={alAceptar}>Dar mi consentimiento</Boton>
+    </div>
   )
 }
 
@@ -134,7 +167,7 @@ function EditarDatos({ inicial, alTerminar }: { inicial: DatosTitular; alTermina
   )
 
   return (
-    <form onSubmit={guardar} className="mb-4 rounded-md border border-slate-200 p-3">
+    <form onSubmit={guardar} className="mb-4 rounded-control border border-riel p-3">
       {error && <Aviso>{error}</Aviso>}
       {campo('nombre', 'Nombre(s)')}
       {campo('apellido_paterno', 'Apellido paterno')}
@@ -144,7 +177,7 @@ function EditarDatos({ inicial, alTerminar }: { inicial: DatosTitular; alTermina
       {campo('telefono', 'Teléfono')}
       <div className="flex gap-2">
         <Boton>Guardar</Boton>
-        <button type="button" onClick={alTerminar} className="w-full rounded-md border border-slate-300 text-sm">
+        <button type="button" onClick={alTerminar} className="w-full rounded-control border border-riel bg-placa py-2.5 text-sm font-semibold hover:border-tinta-2">
           Cancelar
         </button>
       </div>

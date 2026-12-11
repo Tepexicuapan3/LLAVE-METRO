@@ -121,7 +121,7 @@ def transicionar(exp: Expediente, accion: str, actor: Usuario | None, *, motivo:
     datos = dict(datos or {})
 
     if accion == "validar_identidad":
-        datos = _revisar_validacion(datos)
+        datos = _revisar_validacion(datos, exp)
         exp.verificador = actor
     elif accion == "aprobar":
         if exp.verificador_id == actor.pk:
@@ -170,8 +170,20 @@ def _revocar_certificado_del_expediente(exp: Expediente, datos: dict, actor: Usu
     return {"motivo_revocacion": motivo, "serie": cert.serie}
 
 
-def _revisar_validacion(datos: dict) -> dict:
-    """Lo que el verificador declara haber revisado en persona. No se guarda el número de la identificación."""
+def _revisar_validacion(datos: dict, exp: Expediente) -> dict:
+    """Lo que el verificador declara haber revisado en persona. NUNCA se guarda la imagen ni el número completo de la
+    identificación (minimización): con emisión presencial, solo la evidencia mínima para reconocerla después.
+
+    - `ultimos_digitos`: los 4 últimos del folio/CIC, para distinguir esa credencial de otra de la misma persona.
+    - `vigencia`: año hasta el que es válida.
+    - `huella_escaneo` (opcional): SHA-256 del escaneo calculado EN EL NAVEGADOR; el escaneo no se sube. Permite
+      demostrar después que un escaneo que alguien presente es el mismo que se revisó.
+    """
+    import re
+
+    from django.conf import settings
+    from django.utils import timezone
+
     identificacion = str(datos.get("identificacion", "")).upper()
     if identificacion not in IDENTIFICACIONES:
         raise ErrorExpediente(f"Identificación no admitida. Opciones: {', '.join(sorted(IDENTIFICACIONES))}", 400)
@@ -179,8 +191,30 @@ def _revisar_validacion(datos: dict) -> dict:
     if faltan:
         raise ErrorExpediente("Para validar, la identificación debe estar vigente y coincidir la foto y los datos. "
                               "Si algo no coincide, pide corrección o rechaza", 400)
-    return {"identificacion": identificacion, "vigente": True, "coincide_foto": True, "coincide_datos": True,
-            "metodo": "PRESENCIAL"}
+    revisado = {"identificacion": identificacion, "vigente": True, "coincide_foto": True, "coincide_datos": True,
+                "metodo": "PRESENCIAL"}
+    if not settings.LLAVE["EMISION_PRESENCIAL"]:
+        return revisado
+
+    from apps.biometria.servicio import enrolados, puede_autorizar
+
+    ultimos = str(datos.get("ultimos_digitos", "")).strip().upper()
+    if not re.fullmatch(r"[0-9A-Z]{4}", ultimos):
+        raise ErrorExpediente("Escribe los 4 últimos caracteres del folio de la identificación", 400)
+    try:
+        vigencia = int(datos.get("vigencia"))
+    except (TypeError, ValueError):
+        vigencia = 0
+    if not timezone.now().year <= vigencia <= timezone.now().year + 15:
+        raise ErrorExpediente("Escribe el año de vigencia de la identificación (no puede estar vencida)", 400)
+    huella = str(datos.get("huella_escaneo") or "").strip().lower()
+    if huella and not re.fullmatch(r"[0-9a-f]{64}", huella):
+        raise ErrorExpediente("La huella del escaneo debe ser un SHA-256 en hexadecimal", 400)
+    if not puede_autorizar(exp.titular):
+        raise ErrorExpediente("Antes de validar, enrola al menos una huella o un iris del titular", 400)
+    revisado.update({"ultimos_digitos": ultimos, "vigencia": vigencia, "huella_escaneo": huella or None,
+                     "biometria": sorted(f"{e.modalidad}:{e.posicion}" for e in enrolados(exp.titular))})
+    return revisado
 
 
 def _liberar_identificadores(u: Usuario, actor: Usuario, request) -> dict:
@@ -192,6 +226,9 @@ def _liberar_identificadores(u: Usuario, actor: Usuario, request) -> dict:
     u.is_active = False
     u.save(update_fields=["username", "curp", "is_active"])
     registrar("usuario.suplantacion", actor=f"usuario:{actor.username}", objeto=u, request=request, datos=original)
+    from apps.biometria.servicio import desactivar
+
+    original["biometria_desactivada"] = desactivar(u, "suplantacion", f"usuario:{actor.username}", request)
     return original
 
 
@@ -206,6 +243,12 @@ def solicitar_certificado(u: Usuario, csr_pem: str, contrasena: str, request=Non
     La contraseña se revisa FUERA de la transacción de emisión: si fallara dentro, el rollback borraría el contador
     de intentos y la bitácora, y el bloqueo nunca llegaría.
     """
+    from django.conf import settings
+
+    if settings.LLAVE["EMISION_PRESENCIAL"]:
+        # Antes de revisar la contraseña: no es un intento fallido, es que aquí ya no se emite
+        raise ErrorExpediente("Tu firma se genera en la ventanilla de LLAVE METRO: acude con tu identificación y "
+                              "una memoria USB", 409)
     reautenticar(u, contrasena, "certificado.solicitud_rechazada", request)
     return _emitir_para_expediente(u, csr_pem, request)
 
@@ -235,6 +278,31 @@ def _emitir_para_expediente(u: Usuario, csr_pem: str, request=None):
     except pki.ErrorPki as e:
         raise ErrorExpediente(e.mensaje, e.estado) from e
     transicionar(exp, "emitir", None, datos={"serie": cert.serie, "huella": cert.huella_sha256}, request=request)
+    return cert
+
+
+@transaction.atomic
+def emitir_en_ventanilla(exp: Expediente, oficial: Usuario, csr_pem: str, comprobacion_id, request=None):
+    """La CSR la generó el navegador de la ventanilla, con la contraseña que tecleó el TITULAR (nunca llega aquí).
+    Solo se emite si hay una comparación biométrica que COINCIDE, vigente, sin usar y hecha por este oficial. Todo
+    en una transacción: si la AC falla, la comparación vuelve a quedar libre y el expediente sigue APROBADO."""
+    from apps.biometria import servicio as biometria
+    from apps.pki import servicio as pki
+
+    exp = Expediente.objects.select_for_update().select_related("titular").get(pk=exp.pk)
+    error = biometria.puede_emitir(exp, oficial)
+    if error:
+        raise error
+    comp = biometria.consumir(comprobacion_id, exp, oficial)
+    try:
+        cert = pki.emitir(csr_pem, exp.titular, actor=f"usuario:{oficial.username}", expediente=exp,
+                          request=request)
+    except pki.ErrorPki as e:
+        raise ErrorExpediente(e.mensaje, e.estado) from e
+    transicionar(exp, "emitir", None, request=request, datos={
+        "serie": cert.serie, "huella": cert.huella_sha256, "ventanilla": {
+            "oficial": oficial.username, "comprobacion": str(comp.id), "modalidad": comp.modalidad,
+            "puntaje": comp.puntaje, "proveedor": comp.proveedor}})
     return cert
 
 

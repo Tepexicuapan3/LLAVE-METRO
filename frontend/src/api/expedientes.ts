@@ -47,7 +47,15 @@ export type Expediente = {
   eventos?: Evento[]
 }
 
-export type MiExpediente = { expediente: Expediente | null; abierto: boolean; datos_editables: boolean }
+export type MiExpediente = {
+  expediente: Expediente | null
+  abierto: boolean
+  datos_editables: boolean
+  /** La firma se genera en la ventanilla, no desde casa */
+  emision_presencial: boolean
+  /** Ya aceptó el tratamiento de sus datos biométricos */
+  consentimiento_biometrico: boolean
+}
 
 export type CambiosDatos = Partial<{
   nombre: string
@@ -63,6 +71,11 @@ export type Validacion = {
   vigente: boolean
   coincide_foto: boolean
   coincide_datos: boolean
+  /** Evidencia mínima del documento (nunca la imagen ni el folio completo) */
+  ultimos_digitos: string
+  vigencia: string
+  /** SHA-256 del escaneo, calculado en el navegador: el escaneo NO se sube */
+  huella_escaneo: string
 }
 
 export const IDENTIFICACIONES = ['INE', 'PASAPORTE', 'CEDULA_PROFESIONAL', 'CARTILLA_MILITAR']
@@ -85,10 +98,10 @@ export const expedientes = {
 /** Qué significa cada estado para el titular, en sus palabras. */
 export const EXPLICACION: Record<EstadoExpediente, string> = {
   REGISTRADO: 'Revisa que tus datos estén tal como aparecen en tu identificación y envía tu trámite a revisión.',
-  EN_REVISION: 'Acude con un verificador con tu identificación oficial vigente para que confirme tu identidad.',
+  EN_REVISION: 'Acude con un verificador con tu identificación oficial vigente: confirmará tu identidad y registrará tu huella o iris.',
   PENDIENTE_DE_CORRECCION: 'Hay algo que corregir. Lee el motivo, ajusta tus datos y vuelve a enviar.',
   IDENTIDAD_VALIDADA: 'Tu identidad fue confirmada. Falta la aprobación de la emisión.',
-  APROBADO: 'Tu trámite fue aprobado. Pronto podrás generar tu llave y obtener tu certificado.',
+  APROBADO: 'Tu trámite fue aprobado. Acude a la ventanilla con tu identificación y una memoria USB: ahí se comprueba tu huella y generas tu firma con tu propia contraseña.',
   RECHAZADO: 'Tu trámite fue rechazado. Lee el motivo; puedes iniciar uno nuevo.',
   CERTIFICADO_EMITIDO: 'Tu certificado está emitido.',
   CERTIFICADO_REVOCADO: 'Tu certificado fue revocado. Puedes iniciar un trámite nuevo.',

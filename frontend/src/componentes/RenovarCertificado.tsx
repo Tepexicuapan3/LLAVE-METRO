@@ -64,14 +64,14 @@ export function RenovarCertificado({ numero, alTerminar, alCancelar }: {
   }
 
   return (
-    <form onSubmit={renovar} className="mt-3 rounded-md border border-slate-200 p-3">
+    <form onSubmit={renovar} className="mt-3 rounded-control border border-riel p-3">
       <h4 className="mb-2 font-medium">Renovar mi certificado</h4>
       {error && <Aviso>{error}</Aviso>}
       {estado && <Aviso tipo="info">{estado}</Aviso>}
-      <p className="mb-3 text-sm text-slate-600">
+      <p className="mb-3 text-sm text-tinta-2">
         Primero confirma que tienes tu llave actual. Después tu navegador genera una llave nueva.
       </p>
-      <label className="mb-1 block text-sm font-medium text-slate-700">Tu llave ACTUAL ({numero}.key)</label>
+      <label className="mb-1 block text-sm font-medium text-tinta-2">Tu llave ACTUAL ({numero}.key)</label>
       <input type="file" accept=".key" onChange={(e) => setArchivo(e.target.files?.[0] ?? null)} className="mb-3 text-sm" />
       <Campo etiqueta="Contraseña de tu llave actual" name="actual" type="password" required value={actual}
         onChange={(e) => setActual(e.target.value)} autoComplete="off" />
@@ -82,13 +82,13 @@ export function RenovarCertificado({ numero, alTerminar, alCancelar }: {
       {nueva && (
         <ul className="mb-3 text-xs">
           {problemas.length === 0
-            ? <li className="text-green-700">✔ La contraseña nueva cumple las reglas</li>
-            : problemas.map((p) => <li key={p} className="text-amber-800">• {p}</li>)}
+            ? <li className="text-ok">✔ La contraseña nueva cumple las reglas</li>
+            : problemas.map((p) => <li key={p} className="text-alerta">• {p}</li>)}
         </ul>
       )}
       <div className="flex gap-2">
         <Boton disabled={!archivo || !actual || problemas.length > 0 || !!estado}>Renovar</Boton>
-        <button type="button" onClick={alCancelar} className="w-full rounded-md border border-slate-300 text-sm">
+        <button type="button" onClick={alCancelar} className="w-full rounded-control border border-riel bg-placa py-2.5 text-sm font-semibold hover:border-tinta-2">
           Cancelar
         </button>
       </div>

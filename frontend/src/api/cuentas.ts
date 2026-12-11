@@ -1,6 +1,6 @@
 import { pedir } from './cliente'
 
-export type Rol = 'TITULAR' | 'VERIFICADOR' | 'APROBADOR' | 'ADMIN' | 'AUDITOR'
+export type Rol = 'TITULAR' | 'VERIFICADOR' | 'APROBADOR' | 'ADMIN' | 'AUDITOR' | 'OFICIAL_EMISION'
 
 export type Perfil = {
   id: string
@@ -47,7 +47,7 @@ export type Cuenta = {
   contrasena_temporal: boolean
 }
 
-export const ROLES_PERSONAL: Rol[] = ['VERIFICADOR', 'APROBADOR', 'ADMIN', 'AUDITOR']
+export const ROLES_PERSONAL: Rol[] = ['VERIFICADOR', 'APROBADOR', 'OFICIAL_EMISION', 'ADMIN', 'AUDITOR']
 
 export const cuentas = {
   yo: () => pedir<Perfil>('GET', '/api/cuentas/yo/'),

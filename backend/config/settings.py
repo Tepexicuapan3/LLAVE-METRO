@@ -1,6 +1,7 @@
 """LLAVE METRO. Todo se configura por variables de entorno (archivo backend/.env, fuera del repo)."""
 
 import os
+import sys
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -42,6 +43,7 @@ INSTALLED_APPS = [
     "apps.expedientes",
     "apps.pki",
     "apps.salud",
+    "apps.biometria",
 ]
 
 MIDDLEWARE = [
@@ -169,12 +171,22 @@ LLAVE = {
     # Tiempo entre la contraseña correcta y el código TOTP del personal
     "PENDIENTE_TOTP_SEGUNDOS": 300,
     # Versión del aviso de privacidad que se acepta al registrarse (cambiarla obliga a aceptar la nueva, fase 3)
-    "AVISO_VERSION": os.getenv("LLAVE_AVISO_VERSION", "2026.1-PRUEBAS"),
+    "AVISO_VERSION": os.getenv("LLAVE_AVISO_VERSION", "2026.2-PRUEBAS"),
     # Cifrado en reposo (config/cifrado.py): la PRIMERA cifra y todas descifran. Obligatorio fuera de PRUEBAS.
     "LLAVES_CIFRADO": lista_env("LLAVE_LLAVES_CIFRADO", ""),
+    # Emisión PRESENCIAL (docs/PLAN-EMISION-BIOMETRICA.md): validar identidad exige evidencia del documento y
+    # enrolamiento biométrico; la firma solo se genera en la ventanilla tras una comparación 1:1 que coincide.
+    # Encendida siempre; las pruebas automáticas viejas la apagan (las de biometría la prenden).
+    "EMISION_PRESENCIAL": env_bool("LLAVE_EMISION_PRESENCIAL", "test" not in sys.argv),
+    # Comparador biométrico: "simulado" (solo PRUEBAS). Los drivers reales llegan con los lectores.
+    "BIOMETRIA_DRIVER": os.getenv("LLAVE_BIOMETRIA_DRIVER", "simulado"),
+    "BIOMETRIA_VIDA_SEGUNDOS": 300,  # una comparación que coincide sirve 5 minutos y una sola vez
+    "BIOMETRIA_MAX_FALLOS": 3,  # NO_COINCIDE por expediente en 15 minutos antes de bloquear la ventanilla
 }
 
 if ENTORNO != "PRUEBAS" and not LLAVE["LLAVES_CIFRADO"]:
     raise RuntimeError("LLAVE_LLAVES_CIFRADO es obligatoria fuera de PRUEBAS (los secretos TOTP irían en claro)")
+if ENTORNO != "PRUEBAS" and LLAVE["BIOMETRIA_DRIVER"] == "simulado":
+    raise RuntimeError("LLAVE_BIOMETRIA_DRIVER=simulado solo existe en PRUEBAS")
 if ENTORNO != "PRUEBAS" and not LLAVE["AC_CLAVE"]:
     raise RuntimeError("LLAVE_AC_CLAVE es obligatoria fuera de PRUEBAS")

@@ -1,50 +1,27 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { Link } from 'react-router-dom'
 import { ErrorApi } from '../api/cliente'
 import { cuentas } from '../api/cuentas'
 import { consultarSalud, type Salud } from '../api/salud'
 import { MiTramite } from '../componentes/MiTramite'
-import { Aviso, Boton, Campo, Marco, Tarjeta } from '../componentes/ui'
+import { Aviso, Boton, Campo, Datos, EncabezadoPagina, Marco, Tarjeta } from '../componentes/ui'
 import { useSesion } from '../sesion'
 
 export function Inicio() {
   const { perfil } = useSesion()
   if (!perfil) return null
-  const admin = perfil.roles.includes('ADMIN') && perfil.mfa
-  const revisa = perfil.mfa && perfil.roles.some((r) => ['VERIFICADOR', 'APROBADOR', 'AUDITOR'].includes(r))
-
   return (
-    <Marco ancho="max-w-3xl">
-      <h1 className="mb-6 text-2xl font-semibold">Hola, {perfil.nombre || perfil.numero_empleado}</h1>
+    <Marco ancho="max-w-4xl">
+      <EncabezadoPagina titulo={`Hola, ${perfil.nombre || perfil.numero_empleado}`}
+        detalle="Aquí sigues tu trámite de firma electrónica y administras tu cuenta." />
       <div className="grid gap-6 md:grid-cols-2">
         <Tarjeta titulo="Mi cuenta">
-          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
-            <dt className="text-slate-500">Número</dt>
-            <dd>{perfil.numero_empleado}</dd>
-            <dt className="text-slate-500">Nombre</dt>
-            <dd>{perfil.nombre_completo || '—'}</dd>
-            <dt className="text-slate-500">CURP</dt>
-            <dd className="font-mono">{perfil.curp ?? '—'}</dd>
-            <dt className="text-slate-500">Correo</dt>
-            <dd>{perfil.correo || '—'}</dd>
-            <dt className="text-slate-500">Roles</dt>
-            <dd>{perfil.roles.join(', ') || '—'}</dd>
-          </dl>
-          {admin && (
-            <Link to="/personal" className="mt-4 block text-sm underline">
-              Administrar personal y roles →
-            </Link>
-          )}
-          {revisa && (
-            <Link to="/expedientes" className="mt-2 block text-sm underline">
-              Bandeja de expedientes →
-            </Link>
-          )}
-          {perfil.mfa && perfil.roles.includes('AUDITOR') && (
-            <Link to="/bitacora" className="mt-2 block text-sm underline">
-              Bitácora →
-            </Link>
-          )}
+          <Datos filas={[
+            ['Número', perfil.numero_empleado, 'mono'],
+            ['Nombre', perfil.nombre_completo || '—'],
+            ['CURP', perfil.curp ?? '—', 'mono'],
+            ['Correo', perfil.correo || '—'],
+            ['Roles', perfil.roles.join(', ') || '—'],
+          ]} />
         </Tarjeta>
         <MiTramite />
         <CambiarContrasena />
@@ -92,7 +69,7 @@ function CambiarContrasena() {
           onChange={(e) => setNueva(e.target.value)} autoComplete="new-password" />
         <Campo etiqueta="Repite la nueva" name="repetida_nueva" type="password" required value={repetida}
           onChange={(e) => setRepetida(e.target.value)} autoComplete="new-password" />
-        <Boton disabled={ocupado}>Cambiar</Boton>
+        <Boton ocupado={ocupado}>Cambiar</Boton>
       </form>
     </Tarjeta>
   )
@@ -110,19 +87,19 @@ function EstadoSistema() {
 
   return (
     <Tarjeta titulo="Estado del sistema">
-      {error && <p className="text-sm text-red-700">{error}</p>}
-      {!error && !salud && <p className="text-sm text-slate-500">Consultando…</p>}
+      {error && <p className="text-sm text-error">{error}</p>}
+      {!error && !salud && <p className="text-sm text-tinta-2">Consultando…</p>}
       {salud && (
         <dl className="grid grid-cols-2 gap-1 text-sm">
-          <dt className="text-slate-500">Backend</dt>
-          <dd className={salud.estado === 'ok' ? 'text-green-700' : 'text-red-700'}>
+          <dt className="text-tinta-2">Backend</dt>
+          <dd className={salud.estado === 'ok' ? 'text-ok' : 'text-error'}>
             {salud.estado === 'ok' ? 'OK' : 'Degradado'}
           </dd>
-          <dt className="text-slate-500">Base de datos</dt>
-          <dd className={salud.base === 'ok' ? 'text-green-700' : 'text-red-700'}>{salud.base}</dd>
-          <dt className="text-slate-500">Entorno</dt>
+          <dt className="text-tinta-2">Base de datos</dt>
+          <dd className={salud.base === 'ok' ? 'text-ok' : 'text-error'}>{salud.base}</dd>
+          <dt className="text-tinta-2">Entorno</dt>
           <dd>{salud.entorno}</dd>
-          <dt className="text-slate-500">Versión</dt>
+          <dt className="text-tinta-2">Versión</dt>
           <dd>{salud.version}</dd>
         </dl>
       )}

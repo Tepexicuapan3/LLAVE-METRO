@@ -66,7 +66,7 @@ python -m venv venv
 .\venv\Scripts\pip install -r backend\requirements.txt
 cd backend
 ..\venv\Scripts\python manage.py migrate
-..\venv\Scripts\python manage.py datos_demo          # personal: 90001 ADMIN, 90002 verificador, 90003 aprobador
+..\venv\Scripts\python manage.py datos_demo          # personal: 90001 ADMIN, 90002 verificador, 90003 aprobador, 90004 oficial de emisión
 ..\venv\Scripts\python manage.py crear_ac            # pide la contraseña de la RAÍZ (guárdala aparte)
 ..\venv\Scripts\python manage.py exportar_raiz --a D:\secretos-dev\raices\llave-metro-raiz.cer
 cd ..\frontend; pnpm install
@@ -97,20 +97,22 @@ Códigos TOTP sin celular: `python manage.py codigo_totp <número>` (en la carpe
 |---|---|---|---|
 | 1 | **Titular** · LLAVE `/registro` | Se registra con número **10002** (el mismo que en SIFE), una CURP válida y su correo | Entra; "Mi trámite" en REGISTRADO |
 | 2 | Titular · LLAVE | **Enviar a revisión** | EN REVISIÓN |
-| 3 | **Verificador 90002** · LLAVE `/entrar` | Contraseña `Pruebas-LLAVE-2026` + `codigo_totp 90002` → Bandeja → abre 10002 → **Validar identidad** (INE, vigente, foto y datos ✔) | IDENTIDAD VALIDADA |
-| 4 | **Aprobador 90003** · LLAVE | Igual con su código → **Aprobar emisión** | APROBADO |
-| 5 | Titular · LLAVE | **Generar mi firma**: contraseña de la llave ×2 + contraseña de la cuenta | Se descarga `10002.key`; luego `10002.cer`, `ac-emisora.cer`, `LEEME.txt` |
-| 6 | Titular | **Copia los 4 archivos a la USB** (`MI_FIRMA_DIGITAL\certificado\` y `\llave_privada\`) y bórralos de Descargas | — |
-| 7 | **Oficial** · SIFE `/entrar` | `admin.sife` / `Pruebas-SIFE-2026` + código (la PRIMERA vez: `codigo_totp admin.sife --alta` ANTES de entrar; después, sin `--alta`) → Panel › Certificados › **Registrar certificado**: número 10002, `10002.cer` y `ac-emisora.cer` desde la USB | Certificado PENDIENTE (SIFE validó la cadena y el OCSP de LLAVE METRO) |
-| 8 | **Titular** · SIFE | `10002` / `Pruebas-SIFE-2026` (**sin código**) → Mi firma → acepta la política → **Activar** eligiendo `10002.key` **desde la USB** + su contraseña | "Lista para firmar" |
-| 9 | Titular · SIFE | **Firmar un PDF**: sube un PDF, recórrelo hasta el final → **Firmar** → `.key` de la USB + contraseña | Descarga el PDF firmado |
+| 3 | **Verificador 90002** · LLAVE `/entrar` | Contraseña `Pruebas-LLAVE-2026` + `codigo_totp 90002` → Bandeja → abre 10002 → **Biometría**: Huella · Índice derecho, lector simulado `10002` → **Enrolar** → **Validar identidad** (INE, vigente, foto y datos ✔, últimos 4 del folio, año de vigencia; escaneo opcional: solo se guarda su SHA-256) | IDENTIDAD VALIDADA |
+| 4 | **Aprobador 90003** · LLAVE | Igual con su código → **Aprobar emisión** | APROBADO; el titular ve "acude a la ventanilla" |
+| 5 | **Oficial de emisión 90004** · LLAVE `/ventanilla` | Con su código → **Atender** 10002 → Huella · Índice derecho, lector simulado `10002` → **Comparar** (prueba antes con `99999`: NO COINCIDE) | "Identidad comprobada" |
+| 6 | **Titular** en la pantalla de la ventanilla | Escribe la contraseña de su llave ×2 → **Generar mi firma** → elige la USB para `10002.key`; luego guarda `10002.cer`, `ac-emisora.cer` y `LEEME.txt` en la USB → **Imprimir comprobante** → **Terminar** | CERTIFICADO EMITIDO; los 4 archivos en la USB |
+| 7 | **Titular** · SIFE `/entrar` | `10002` / `Pruebas-SIFE-2026` (**sin código**) → Mi firma → acepta la política | Aparece "Registrar mi certificado" |
+| 8 | Titular · SIFE | **Registrar mi certificado**: `10002.cer`, `ac-emisora.cer` y `10002.key` **desde la USB** + su contraseña → **Registrar y activar** (sin oficial: SIFE valida la cadena, el OCSP de LLAVE METRO, el número y que la `.key` sea la del `.cer`) | "Lista para firmar" |
+| 9 | Titular · SIFE | **Firmar un PDF**: sube un PDF, recórrelo hasta el final → **Firmar** → `.key` de la USB + contraseña (se piden en CADA firma) | Descarga el PDF firmado |
 | 10 | Cualquiera · SIFE `/validar` | Sube el PDF firmado | **VÁLIDO · B-LT** · `#10002` · emisor LLAVE METRO |
 
 ### Comprobaciones extra (si el recorrido pasó)
 
 | Prueba | Debe pasar |
 |---|---|
-| Firmar un **segundo** PDF antes de 15 minutos | No pide la `.key` ("tu llave está abierta…") |
+| Firmar un **segundo** PDF enseguida | Vuelve a pedir la `.key` y su contraseña (`SIFE_LLAVE_ABIERTA_MINUTOS=0`) |
+| Registrar en SIFE el `.cer` con la `.key` de OTRA persona | "Esa llave (.key) no corresponde al certificado", nada registrado |
+| Alternativa con oficial: `admin.sife` → Panel › Certificados › **Registrar certificado** | Sigue funcionando; el titular activa con su `.key` |
 | Abrir el `.key` con OpenSSL: `openssl pkcs8 -inform DER -in E:\MI_FIRMA_DIGITAL\llave_privada\10002.key -out NUL` | Pide la contraseña y abre |
 | Contraseña de la llave equivocada al firmar | "Contraseña incorrecta", nada firmado |
 | LLAVE: Mi trámite → **Reportar pérdida o revocar** → firmar otro PDF en SIFE | SIFE **rechaza** ("revocado en su AC"); el PDF del paso 10 **sigue válido** |

@@ -70,15 +70,15 @@ export function Personal() {
       <Tarjeta>
         <form onSubmit={enviar} className="mb-4 flex gap-2">
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Número, nombre o correo"
-            className="flex-1 rounded-md border border-slate-300 px-3 py-2 text-sm" />
-          <button className="rounded-md bg-slate-900 px-4 py-2 text-sm text-white">Buscar</button>
+            className="flex-1 rounded-control border border-riel px-3 py-2 text-sm" />
+          <button className="rounded-control bg-marca font-semibold hover:bg-marca-oscura px-4 py-2 text-sm text-white">Buscar</button>
         </form>
         {aviso && <Aviso tipo={aviso.tipo}>{aviso.texto}</Aviso>}
         {temporal && (
-          <div className="mb-4 rounded-md border-2 border-amber-400 bg-amber-50 p-4 text-sm">
+          <div className="mb-4 rounded-control border-2 border-alerta/40 bg-alerta-fondo p-4 text-sm">
             <p className="font-medium">Contraseña temporal de {temporal.numero} — se muestra UNA sola vez</p>
             <p className="my-2 select-all font-mono text-lg tracking-wider">{temporal.contrasena}</p>
-            <p className="text-slate-700">
+            <p className="text-tinta-2">
               Entrégala en persona. Vence el {new Date(temporal.vence).toLocaleString('es-MX')} y deberá cambiarla al
               entrar. No la envíes por correo ni por chat.
             </p>
@@ -87,7 +87,7 @@ export function Personal() {
         )}
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
-            <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
+            <thead className="border-b border-riel text-xs uppercase text-tinta-2">
               <tr>
                 <th className="py-2 pr-4">Número</th>
                 <th className="py-2 pr-4">Nombre</th>
@@ -102,11 +102,11 @@ export function Personal() {
               {lista.map((c) => {
                 const propia = c.numero_empleado === perfil?.numero_empleado
                 return (
-                  <tr key={c.id} className="border-b border-slate-100">
+                  <tr key={c.id} className="border-b border-riel">
                     <td className="py-2 pr-4 font-mono">{c.numero_empleado}</td>
                     <td className="py-2 pr-4">
                       {c.nombre_completo || '—'}
-                      {c.bloqueada && <span className="ml-2 text-xs text-red-700">bloqueada</span>}
+                      {c.bloqueada && <span className="ml-2 text-xs text-error">bloqueada</span>}
                     </td>
                     {ROLES_PERSONAL.map((r) => (
                       <td key={r} className="py-2 pr-4">
@@ -117,10 +117,10 @@ export function Personal() {
                     ))}
                     <td className="py-2 pr-4">{c.totp ? '✔' : '—'}</td>
                     <td className="py-2">
-                      {propia ? <span className="text-xs text-slate-400">tu cuenta</span> : (
+                      {propia ? <span className="text-xs text-tinta-2">tu cuenta</span> : (
                         <select value="" aria-label={`Acceso de ${c.numero_empleado}`}
                           onChange={(e) => e.target.value && void accion(c, e.target.value as AccionCuenta)}
-                          className="rounded-md border border-slate-300 px-1 py-1 text-xs">
+                          className="rounded-control border border-riel px-1 py-1 text-xs">
                           <option value="">{!c.activo ? 'Desactivada' : c.bloqueada ? 'Bloqueada' : c.contrasena_temporal ? 'Temporal pendiente' : 'Acciones…'}</option>
                           <option value="restablecer-contrasena">Restablecer contraseña</option>
                           {c.roles.some((r) => r !== 'TITULAR') && <option value="restablecer-totp">Restablecer TOTP</option>}
@@ -134,7 +134,7 @@ export function Personal() {
               })}
             </tbody>
           </table>
-          {lista.length === 0 && <p className="py-4 text-sm text-slate-500">Sin resultados.</p>}
+          {lista.length === 0 && <p className="py-4 text-sm text-tinta-2">Sin resultados.</p>}
         </div>
       </Tarjeta>
     </Marco>

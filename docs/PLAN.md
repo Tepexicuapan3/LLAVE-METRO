@@ -86,8 +86,14 @@ El prompt pide 20 tablas. Con las decisiones L1 a L5 alcanzan **9**:
 Se quitan: `certificate_policies` y `certificate_authorities` (una sola política y una sola AC: van en configuración),
 `notifications` (hasta tener SMTP) y `system_settings` (van en `.env`).
 
-**Lo que NO se guarda nunca:** llaves privadas, contraseñas de `.key`, imágenes de la INE, fotos y plantillas
-biométricas.
+**Lo que NO se guarda nunca:** llaves privadas, contraseñas de `.key`, imágenes de la INE ni su folio completo, y
+fotos o imágenes biométricas.
+
+> **Cambio 2026-12-09 ([PLAN-EMISION-BIOMETRICA.md](PLAN-EMISION-BIOMETRICA.md)):** con la emisión presencial, LLAVE
+> METRO **sí guarda plantillas biométricas** (no imágenes), cifradas en reposo con `LLAVE_LLAVES_CIFRADO`, en
+> `biometria.Enrolamiento`. De la identificación guarda solo evidencia mínima: tipo, año de vigencia, últimos 4 del
+> folio y, opcional, el SHA-256 del escaneo (calculado en el navegador; el escaneo no se sube). Sustituye a "plantillas
+> biométricas: nunca" y a la huella 1:1 del Biométrico STC (L5), que se descarta.
 
 Estados del expediente:
 

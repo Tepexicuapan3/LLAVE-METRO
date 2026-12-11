@@ -14,13 +14,14 @@ from django.core.management.base import BaseCommand, CommandError
 
 from apps.auditoria.servicio import registrar
 from apps.cuentas.models import Usuario
-from apps.cuentas.roles import ADMIN, APROBADOR, AUDITOR, VERIFICADOR
+from apps.cuentas.roles import ADMIN, APROBADOR, AUDITOR, OFICIAL_EMISION, VERIFICADOR
 
 CONTRASENA = "Pruebas-LLAVE-2026"
 PERSONAL = [
     ("90001", "Ana", "López", ADMIN),
     ("90002", "Víctor", "Morales", VERIFICADOR),
     ("90003", "Alma", "Pineda", APROBADOR),  # otra persona: quien verifica no aprueba
+    ("90004", "Elena", "Ramos", OFICIAL_EMISION),  # ventanilla: ni verifica ni aprueba ese expediente
     ("90005", "Óscar", "Ruiz", AUDITOR),
 ]
 

@@ -49,8 +49,14 @@ class MiExpedienteView(APIView):
     def get(self, request):
         exp = servicio.abierto_de(request.user)
         ultimo = exp or Expediente.objects.filter(titular=request.user).first()
+        from django.conf import settings
+
+        from apps.biometria.servicio import dio_consentimiento
+
         return Response({"expediente": serializar(ultimo, request.user) if ultimo else None,
-                         "abierto": exp is not None, "datos_editables": servicio.datos_editables(request.user)})
+                         "abierto": exp is not None, "datos_editables": servicio.datos_editables(request.user),
+                         "emision_presencial": settings.LLAVE["EMISION_PRESENCIAL"],
+                         "consentimiento_biometrico": dio_consentimiento(request.user)})
 
     def post(self, request):
         try:
@@ -59,6 +65,21 @@ class MiExpedienteView(APIView):
             return _error(e)
         return Response({"expediente": serializar(exp, request.user), "abierto": True, "datos_editables": True},
                         status=status.HTTP_201_CREATED)
+
+
+class ConsentimientoBiometricoView(APIView):
+    """POST /api/expedientes/mio/consentimiento-biometrico/ {acepto: true}: consentimiento expreso del titular."""
+
+    roles = "autenticado"
+
+    def post(self, request):
+        from apps.biometria.servicio import consentir
+
+        if request.data.get("acepto") is not True:
+            return Response({"detail": "Marca que aceptas el tratamiento de tus datos biométricos"},
+                            status=status.HTTP_400_BAD_REQUEST)
+        consentir(request.user, request)
+        return Response({"consentimiento_biometrico": True})
 
 
 class EnviarView(APIView):

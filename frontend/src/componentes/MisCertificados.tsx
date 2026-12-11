@@ -30,18 +30,18 @@ export function MisCertificados({ numero, alCambiar }: { numero: string; alCambi
       {lista.map((c) => {
         const vigente = c.estado === 'VIGENTE' && !c.vencido
         const estado = c.estado === 'REVOCADO' ? 'Revocado' : c.vencido ? 'Vencido' : 'Vigente'
-        const color = vigente ? 'text-green-700' : 'text-red-700'
+        const color = vigente ? 'text-ok' : 'text-error'
         return (
-          <div key={c.id} className="rounded-md border border-slate-200 p-3 text-sm">
+          <div key={c.id} className="rounded-control border border-riel p-3 text-sm">
             <div className="flex items-center justify-between">
               <span className={`font-medium ${color}`}>{estado}</span>
-              <span className="text-xs text-slate-500">
+              <span className="text-xs text-tinta-2">
                 hasta {new Date(c.vigente_hasta).toLocaleDateString('es-MX')}
                 {vigente && ` · quedan ${c.dias_restantes} días`}
               </span>
             </div>
-            <p className="mt-1 break-all font-mono text-xs text-slate-600">Serie {c.serie}</p>
-            {c.motivo_revocacion && <p className="mt-1 text-xs text-red-700">Motivo: {c.motivo_revocacion}</p>}
+            <p className="mt-1 break-all font-mono text-xs text-tinta-2">Serie {c.serie}</p>
+            {c.motivo_revocacion && <p className="mt-1 text-xs text-error">Motivo: {c.motivo_revocacion}</p>}
             <div className="mt-2 flex flex-wrap gap-3 text-xs">
               <a href={certificados.urlCer(c.id)} download className="underline">Descargar .cer</a>
               <a href={certificados.urlCadena} download="ac-emisora.cer" className="underline">Cadena (ac-emisora.cer)</a>
@@ -49,13 +49,13 @@ export function MisCertificados({ numero, alCambiar }: { numero: string; alCambi
                 <button className="underline" onClick={() => setAbierto({ id: c.id, que: 'renovar' })}>Renovar</button>
               )}
               {vigente && (
-                <button className="text-red-700 underline" onClick={() => setAbierto({ id: c.id, que: 'revocar' })}>
+                <button className="text-error underline" onClick={() => setAbierto({ id: c.id, que: 'revocar' })}>
                   Reportar pérdida o revocar
                 </button>
               )}
             </div>
             {vigente && !c.puede_renovar && (
-              <p className="mt-1 text-xs text-slate-500">Podrás renovarlo, sin cita, en sus últimos días de vigencia.</p>
+              <p className="mt-1 text-xs text-tinta-2">Podrás renovarlo, sin cita, en sus últimos días de vigencia.</p>
             )}
             {abierto?.id === c.id && abierto.que === 'revocar' && (
               <RevocarCertificado cert={c} alTerminar={terminar} alCancelar={() => setAbierto(null)} />

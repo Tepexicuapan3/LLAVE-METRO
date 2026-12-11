@@ -39,8 +39,8 @@ class RepositorioTests(TestCase):
             self.skipTest("Sin git o fuera del repositorio")
         codigo = [str(p.relative_to(repo)) for carpeta in ("backend", "frontend/src")
                   for p in (repo / carpeta).rglob("*")
-                  if p.suffix in {".py", ".ts", ".tsx"} and "node_modules" not in p.parts
-                  and "__pycache__" not in p.parts]
+                  if p.suffix in {".py", ".ts", ".tsx"}
+                  and not {"node_modules", "__pycache__", "venv", ".venv"} & set(p.parts)]
         r = subprocess.run(["git", "check-ignore", "--stdin"], input="\n".join(codigo), capture_output=True,
                            text=True, cwd=repo)
         ignorados = [linea for linea in r.stdout.splitlines() if linea.strip()]

@@ -8,6 +8,7 @@ import { Expedientes } from './paginas/Expedientes'
 import { Inicio } from './paginas/Inicio'
 import { Personal } from './paginas/Personal'
 import { Registro } from './paginas/Registro'
+import { Ventanilla } from './paginas/Ventanilla'
 import { ProveedorSesion, useSesion } from './sesion'
 
 export function App() {
@@ -21,6 +22,7 @@ export function App() {
           <Route path="/personal" element={<ConSesion roles={['ADMIN']}><Personal /></ConSesion>} />
           <Route path="/expedientes"
             element={<ConSesion roles={['VERIFICADOR', 'APROBADOR', 'AUDITOR']}><Expedientes /></ConSesion>} />
+          <Route path="/ventanilla" element={<ConSesion roles={['OFICIAL_EMISION']}><Ventanilla /></ConSesion>} />
           <Route path="/bitacora" element={<ConSesion roles={['AUDITOR']}><Bitacora /></ConSesion>} />
           {/* Público: se lee antes de registrarse */}
           <Route path="/aviso-privacidad" element={<AvisoPrivacidad />} />
@@ -32,7 +34,7 @@ export function App() {
 }
 
 function Cargando() {
-  return <p className="p-8 text-center text-slate-500">Cargando…</p>
+  return <p className="p-8 text-center text-tinta-2">Cargando…</p>
 }
 
 function ConSesion({ children, roles }: { children: ReactNode; roles?: Rol[] }) {

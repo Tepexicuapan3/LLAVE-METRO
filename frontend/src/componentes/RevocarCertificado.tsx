@@ -31,12 +31,12 @@ export function RevocarCertificado({ cert, alTerminar, alCancelar }: {
   }
 
   return (
-    <form onSubmit={enviar} className="mt-3 rounded-md border border-red-200 bg-red-50/40 p-3">
-      <h4 className="mb-2 font-medium text-red-800">Revocar mi certificado</h4>
+    <form onSubmit={enviar} className="mt-3 rounded-control border border-error/40 bg-error-fondo/40 p-3">
+      <h4 className="mb-2 font-medium text-error">Revocar mi certificado</h4>
       {error && <Aviso>{error}</Aviso>}
       <label className="mb-1 block text-sm font-medium">¿Qué pasó?</label>
       <select value={motivo} onChange={(e) => setMotivo(e.target.value)}
-        className="mb-3 w-full rounded-md border border-slate-300 px-2 py-2 text-sm">
+        className="mb-3 w-full rounded-control border border-riel px-2 py-2 text-sm">
         {Object.entries(MOTIVOS_TITULAR).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
       </select>
       <Campo etiqueta="Detalle (opcional)" name="detalle" value={detalle} onChange={(e) => setDetalle(e.target.value)} />
@@ -48,10 +48,10 @@ export function RevocarCertificado({ cert, alTerminar, alCancelar }: {
         válido. Para volver a firmar tendré que tramitar uno nuevo.
       </label>
       <div className="flex gap-2">
-        <Boton disabled={!entiendo || !contrasena || ocupado} className="bg-red-700 hover:bg-red-600">
+        <Boton disabled={!entiendo || !contrasena || ocupado} className="bg-error hover:bg-error">
           {ocupado ? 'Revocando…' : 'Revocar ahora'}
         </Boton>
-        <button type="button" onClick={alCancelar} className="w-full rounded-md border border-slate-300 text-sm">
+        <button type="button" onClick={alCancelar} className="w-full rounded-control border border-riel bg-placa py-2.5 text-sm font-semibold hover:border-tinta-2">
           Cancelar
         </button>
       </div>

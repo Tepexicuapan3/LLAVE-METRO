@@ -47,6 +47,8 @@ class Consentimiento(models.Model):
 
     class Documento(models.TextChoices):
         AVISO_PRIVACIDAD = "AVISO_PRIVACIDAD", "Aviso de privacidad"
+        # Consentimiento EXPRESO para datos sensibles: lo da el titular desde su sesión, no el verificador
+        BIOMETRIA = "BIOMETRIA", "Tratamiento de datos biométricos"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     usuario = models.ForeignKey(Usuario, on_delete=models.PROTECT, related_name="consentimientos")

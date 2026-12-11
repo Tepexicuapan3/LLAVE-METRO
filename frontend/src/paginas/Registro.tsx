@@ -50,7 +50,7 @@ export function Registro() {
   return (
     <Marco ancho="max-w-xl">
       <Tarjeta titulo="Registro">
-        <p className="mb-4 text-sm text-slate-600">
+        <p className="mb-4 text-sm text-tinta-2">
           Captura tus datos tal como aparecen en tu identificación oficial: así se escribirán en tu certificado. Después
           un verificador confirmará tu identidad en persona.
         </p>
@@ -79,7 +79,7 @@ export function Registro() {
             <Campo etiqueta="Repítela" name="repetida" type="password" required value={repetida}
               onChange={(e) => setRepetida(e.target.value)} errores={campos.repetida} autoComplete="new-password" />
           </div>
-          <p className="mb-4 text-xs text-slate-500">
+          <p className="mb-4 text-xs text-tinta-2">
             Esta es la contraseña para entrar a LLAVE METRO. La de tu llave privada (.key) la eliges después y nunca se
             envía al servidor.
           </p>
@@ -92,10 +92,10 @@ export function Registro() {
             </span>
           </label>
           {campos.acepto_aviso?.map((e) => (
-            <p key={e} className="mb-2 text-xs text-red-700">{e}</p>
+            <p key={e} className="mb-2 text-xs text-error">{e}</p>
           ))}
           <Boton disabled={ocupado} className="mt-4">{ocupado ? 'Registrando…' : 'Crear mi cuenta'}</Boton>
-          <p className="mt-4 text-center text-sm text-slate-600">
+          <p className="mt-4 text-center text-sm text-tinta-2">
             ¿Ya tienes cuenta? <Link to="/entrar" className="underline">Inicia sesión</Link>
           </p>
         </form>

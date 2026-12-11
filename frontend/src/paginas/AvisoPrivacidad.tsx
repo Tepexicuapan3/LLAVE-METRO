@@ -11,7 +11,7 @@ function enLinea(texto: string): ReactNode[] {
 /** Markdown mínimo: títulos "## ", listas "- " y párrafos. */
 function Documento({ texto }: { texto: string }) {
   return (
-    <div className="space-y-3 text-sm leading-relaxed text-slate-800">
+    <div className="space-y-3 text-sm leading-relaxed text-tinta">
       {texto.split(/\n\s*\n/).map((bloque, i) => {
         const lineas = bloque.trim().split('\n')
         if (lineas[0].startsWith('## ')) return <h3 key={i} className="pt-2 text-base font-semibold">{lineas[0].slice(3)}</h3>
